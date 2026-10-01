@@ -93,7 +93,11 @@ captured outputs; the results went into the ADRs and specs.
     through the gateway.
 - **Acceptance:** the chosen wiring is recommended, with evidence for each blocked path.
 
-### [ ] T0.6 Spike: git safety and timings
+### [x] T0.6 Spike: git safety and timings
+- Done 2026-11-07:
+  - the hardened baseline recipe makes the planted traps inert and hides nothing;
+  - session preparation takes 1.6 s at 5,000 files and 12.0 s at 50,000;
+  - `git apply` crashes under `GIT_ATTR_SOURCE`, and auto-gc must be off.
 - **Depends:** — · **Covers (evidence for):** NFR-SEC-008, ADR-0004, NFR-PERF-001, NFR-PERF-002, R-05, R-11
 - **Do:**
   - Build a change set with a separate git folder and `--work-tree`.
