@@ -80,7 +80,11 @@ captured outputs; the results went into the ADRs and specs.
   - whether a narrower login mount works.
 - **Acceptance:** `FINDINGS.md` answers every item. The list of Anthropic domains is recorded.
 
-### [ ] T0.5 🧪 Spike: gateway wiring
+### [x] T0.5 🧪 Spike: gateway wiring
+- Done 2026-11-07:
+  - `--network=none` plus a Unix-socket bridge to the host gateway: every escape path is closed,
+    and Claude Code works through it;
+  - pasta was rejected.
 - **Depends:** T0.4 · **Covers (evidence for):** FR-NET-001 – 004, ADR-0006
 - **Do:**
   - Build a minimal asyncio CONNECT proxy with a host allowlist.
