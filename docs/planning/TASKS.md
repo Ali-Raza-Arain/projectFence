@@ -27,7 +27,10 @@ M0 to M2 are detailed. M3 to M6 are outlines until M0's ADRs refine them.
 Spike code is throwaway, and has no TDD. The output of each spike is a findings note, plus
 captured outputs; the results went into the ADRs and specs.
 
-### [ ] T0.1 👤 Prepare the spike machine
+### [x] T0.1 👤 Prepare the spike machine
+- Done 2026-11-07:
+  - podman 4.9.3, Claude Code CLI 2.1.319, bwrap 0.9.0 and git 2.43.0;
+  - the functional `bwrap` check moved to T0.3.
 - **Depends:** —
 - **Do:**
   - The owner installs `podman` (it needs `sudo apt install`) and confirms `bwrap` works.
@@ -35,7 +38,10 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** `podman --version`, `bwrap --version`, `claude --version` and `git --version`
   are recorded.
 
-### [ ] T0.2 🧪 Spike: rootless Podman on Ubuntu 24.04
+### [x] T0.2 🧪 Spike: rootless Podman on Ubuntu 24.04
+- Done 2026-11-07:
+  - 25 of 25 boundary checks hold; memory, CPU and pids limits enforced; start in about 0.22 s;
+  - trap found: an OOM-killed container drops `oom` into the current folder.
 - **Depends:** T0.1 · **Covers (evidence for):** FR-SBX-002 – 008, NFR-SEC-001, R-02
 - **Do:**
   - Run a rootless container with a workspace bind mount, read-only sub-path mounts (a folder and
