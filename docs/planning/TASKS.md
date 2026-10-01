@@ -53,7 +53,9 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** `FINDINGS.md` lists each property as holds, fails or needs a fix, with the
   command and output for each.
 
-### [ ] T0.3 🧪 Spike: bubblewrap on Ubuntu 24.04
+### [x] T0.3 🧪 Spike: bubblewrap on Ubuntu 24.04
+- Done 2026-11-07: blocked by AppArmor in a normal terminal (`RTM_NEWADDR: Operation not
+  permitted`); the fix needs root, so Podman is recommended.
 - **Depends:** T0.1 · **Covers (evidence for):** same as T0.2, R-02
 - **Do:**
   - Run the same checks as T0.2 with `bwrap`. Include the AppArmor user-namespace restriction
