@@ -64,7 +64,11 @@ captured outputs; the results went into the ADRs and specs.
   - Test exposing the Claude Code binary read-only without exposing the rest of home.
 - **Acceptance:** same as T0.2.
 
-### [ ] T0.4 🧪 Spike: Claude Code inside the sandbox
+### [x] T0.4 🧪 Spike: Claude Code inside the sandbox
+- Done 2026-11-07:
+  - works in Podman: login, terminal, resize, Ctrl+C;
+  - honors the proxy; needs only `api.anthropic.com` once non-essential traffic is off;
+  - a narrow login mount works.
 - **Depends:** T0.2, T0.3 · **Covers (evidence for):** FR-AUTH-001 – 003, FR-SBX-009, FR-NET-002, D52, R-03, R-13
 - **Do:** in each runtime that passed, test:
   - a subscription login stored in a separate folder;
