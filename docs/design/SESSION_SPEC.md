@@ -1,0 +1,155 @@
+# Session Specification
+
+Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
+Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
+[architecture § 4, § 7, § 8, § 11](../architecture/ARCHITECTURE.md)
+
+> Nothing here is implemented yet. This is the target behavior.
+
+This spec covers what a session is, what `run` does step by step, how special items in a project
+are handled, which files review highlights, and the audit log format.
+
+## 1. Session ID
+
+- Six lowercase letters and digits, drawn at random (for example `k3f9qa`), and unique among
+  kept sessions.
+- Commands accept the full ID or a unique prefix (CLI_SPEC § 1).
+
+## 2. Session record and states
+
+`session.json` (mode 0600, architecture § 4.1) holds:
+
+| Field | Meaning |
+|---|---|
+| `id` | The session ID |
+| `project_root` | Real path of the original repository root |
+| `created`, `ended` | Timestamps (UTC, RFC 3339) |
+| `state` | One of the states below |
+| `pid` | The ProjectFence process that owns the running session |
+| `runtime` | The runtime name, plus the handle to find and stop the sandbox |
+| `changed_files` | Number of changed files, recorded when the session ends |
+| `claude_version` | The Claude Code version in the sandbox |
+
+**Recovery.** Every command except `check` (which never changes anything, FR-ENV-003) starts by:
+- removing the sandboxes of `stale` sessions;
+- moving those sessions to `ended`;
+- warning about any interrupted apply.
+
+An interrupted apply is never restored automatically; `apply <id> --restore` restores it.
+
+The record is internal. Its fields may change between versions; ProjectFence migrates old records
+or reports them clearly.
+
+| State | Meaning | Next |
+|---|---|---|
+| `creating` | Copy and setup are in progress | `ready`, or `failed` |
+| `failed` | Setup failed before the sandbox started. The half-made workspace was removed | Record removed by the next command other than `check` |
+| `ready` | Workspace done; the sandbox is not started yet | `running` |
+| `running` | The sandbox is running | `ended`, or `stale` |
+| `stale` | `running`, but the owning process is dead (found by the next command other than `check`) | `ended`, after leftovers are removed (FR-SES-004) |
+| `ended` | The sandbox is gone; the workspace is kept | `applying`, or `discarded` |
+| `applying` | An apply is in progress; the journal exists | `applied`, or back to `ended` after a restore |
+| `applied` | Applied; the workspace is removed (D25) | Record removed; the log stays |
+| `discarded` | Discarded; the workspace is removed | Record removed; the log stays |
+
+## 3. What `run` does
+
+Each step that creates something registers it for teardown (architecture § 11).
+
+1. Resolve the project root with hardened git (FR-WS-001).
+2. **Recover leftovers.**
+   - For every `stale` session of any project: remove its sandbox and mark it `ended`.
+   - If an interrupted apply exists, warn about it (CLI_SPEC § 3.6).
+3. Take the per-project lock. If it is already held by a running session: exit 7 (FR-SES-007).
+4. Environment checks (FR-ENV-005). Load and validate the policy, or use the defaults
+   (FR-POL-005). If the policy file is new or changed since its last approval, ask for approval
+   (FR-POL-011).
+5. Inspect the project and print the warnings (§ 4).
+6. Create the session folder (0700) and the record in state `creating`. Copy the files, record
+   the fingerprints, then create the trusted baseline and the agent's git repository
+   (architecture § 4.3).
+7. Start the gateway. If it fails, stop: no sandbox (FR-NET-008).
+8. Start the sandbox with the terminal attached. State `running`.
+9. Wait for Claude Code to exit, or for SIGINT, SIGTERM or SIGHUP sent to ProjectFence.
+10. Tear down the sandbox and the gateway, then release the lock. Build the change summary,
+    record `changed_files`, set the state to `ended`, and print the end summary
+    (CLI_SPEC § 3.3).
+
+If step 6 or 7 fails, or step 8 fails before the sandbox has started, the session becomes
+`failed`. Its half-made workspace is removed, because no agent work exists yet. Once the sandbox
+has started, the workspace is always kept, whatever happens next (N1).
+
+## 4. Special items in the project (FR-WS-009, FR-WS-010)
+
+| Item | How it is handled | Warning text (shape) |
+|---|---|---|
+| Uncommitted changes in the original | Copied as they are. The baseline includes them, so the change set holds only the agent's changes | `the project has uncommitted changes; the copy includes them as they are` |
+| Submodule | (D38) Its checked-out files are copied **read-only**, without its `.git`. Changes inside it are refused at apply. Policy exclusions still apply inside it | `submodule <path> is copied read-only` |
+| Symlink whose target is outside the project | Not copied (FR-WS-005) | `symlink <path> points outside the project and is not copied` |
+| Symlink to an excluded file | Not copied | `symlink <path> points to an excluded file and is not copied` |
+| Git LFS file | Its checked-out content is copied. A change shows as binary in review | `<n> Git LFS files are copied as checked out` |
+| Device, FIFO or socket | Not copied | `<path> is a special file and is not copied` |
+| Empty folder | Not copied; git does not track it | none |
+
+## 5. Host-code files (FR-REV-004)
+
+These are files that can run code on the host later, or steer future agent sessions. Review and
+apply highlight a change to any path that matches one of these patterns (POLICY_SPEC § 3 syntax):
+
+```
+.claude/            CLAUDE.md           CLAUDE.local.md     AGENTS.md
+.mcp.json           .envrc              .npmrc
+.github/workflows/  .github/actions/    .gitlab-ci.yml
+.vscode/            .devcontainer/      .husky/             .githooks/
+.pre-commit-config.yaml                 .gitattributes      .gitmodules
+```
+
+Each highlight says why the file matters, for example:
+- `runs when you cd into the folder (direnv)`;
+- `runs in CI`;
+- `changes how Claude Code behaves in this project`.
+
+The list is not complete. Review always reminds the user that build files and scripts also run
+code.
+
+## 6. Audit log (FR-AUD-*)
+
+### 6.1 Place and format
+
+- **File:** `$XDG_STATE_HOME/projectfence/logs/<session-id>.jsonl`, mode 0600. It is kept after
+  apply or discard (FR-AUD-004).
+- **Retention:** no rotation in the MVP; the user deletes old logs.
+- **Format:** JSON Lines, one event per line. Each line is an object with these fields:
+  - `ts`: UTC, RFC 3339, with milliseconds;
+  - `session`;
+  - `event`;
+  - the fields for that event.
+- **The log never contains secret values** (FR-AUD-003):
+  - no file contents;
+  - no environment values;
+  - no API keys or tokens.
+
+  File paths are logged.
+
+### 6.2 Events
+
+| `event` | Fields |
+|---|---|
+| `session.created` | `project_root`, `projectfence_version` |
+| `warning` | `kind`, `path` |
+| `policy.loaded` | `source` (`file` or `defaults`), and counts: `excluded`, `read_only`, `included`, `allowed_domains` |
+| `copy.done` | `files`, `bytes` |
+| `sandbox.started` | `runtime`, `claude_version`, `memory_mib`, `cpus` |
+| `net.allow` | `host`, `port` |
+| `net.block` | `host` (or `ip`), `port`, `reason` (`not_allowed`, `ip_literal`, `private_address`) |
+| `sandbox.ended` | `how` (`exit`, `signal`, `error`), `code` |
+| `changes.summary` | Counts: `added`, `changed`, `deleted`, `renamed`, `binary`, `host_code`, `refused` |
+| `apply.refused` | `reasons`: a list of `{path, reason}` |
+| `apply.done` | `files` |
+| `apply.restored` | `files`, `cause` |
+| `discard.done` | none |
+| `cleanup.failed` | `resource`, `error` |
+| `internal.error` | `error`, `traceback` (the traceback is from ProjectFence's own code, so it holds no workspace contents) |
+
+New events may be added. Existing fields keep their meaning. Readers must ignore fields they do
+not know.

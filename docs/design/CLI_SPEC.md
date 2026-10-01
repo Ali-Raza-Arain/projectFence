@@ -1,0 +1,250 @@
+# CLI Specification
+
+Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
+Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
+[architecture](../architecture/ARCHITECTURE.md), owner decisions D33–D36
+
+> Nothing here is implemented yet. This is the target command-line contract.
+
+## 1. Conventions
+
+**Command form.** `projectfence <command> [options] [arguments]`. The only command name is
+`projectfence` (D36).
+
+**Project.**
+- `init`, `check`, `run` and `list` work on the git repository that contains the current
+  folder. Its top-level folder is the project root (FR-WS-001).
+- `review`, `apply` and `discard` do the same when no ID is given. With an explicit ID, they work
+  from any folder, because the session record names its project.
+- `list --all`, `logout` and `update` need no project.
+
+**Session argument `[id]`.**
+- If given, it is a session ID, or a unique prefix of one.
+- If left out, it means the newest session of the current project that is in state `ended`
+  (D33). If there is none, the command fails with exit 4.
+
+**Output streams.**
+- stdout: results only (the check table, the session list, the review).
+- stderr: progress, warnings, errors and prompts.
+
+**Color.** Color is used only when the stream is a terminal and `NO_COLOR` is not set.
+
+**Messages.** Every error and refusal has two lines (NFR-USE-001):
+```
+error: <what happened>
+  fix: <what to do next>
+```
+Warnings start with `warning:`.
+
+**Untrusted text.** File names and contents that come from a workspace are printed with
+terminal control characters escaped (FR-REV-007).
+
+**Confirmations.**
+- A confirmation is read from the terminal and needs `y` or `yes`. The default is "no".
+- If stdin is not a terminal, a command that needs a confirmation fails with exit 2, unless it
+  offers `--yes`.
+- In the MVP, only `discard` and `logout` offer `--yes`. `apply` always asks, because promise 1
+  needs a human approval (FR-APP-001, D39).
+
+**Environment variables read.**
+
+| Variable | Used for |
+|---|---|
+| `XDG_DATA_HOME`, `XDG_STATE_HOME` | Data and log locations (architecture § 4.1) |
+| `NO_COLOR` | Turns color off |
+| `PAGER` | The pager for `review`. If unset, `less -R`. If that is missing, no pager |
+| `ANTHROPIC_API_KEY` | Read only by `run --api-key-env` (D34) |
+
+**Global options.** `-h`, `--help` and `--version`. Each command also accepts `-h` and
+`--help`.
+
+## 2. Exit codes
+
+| Code | Name | When |
+|---|---|---|
+| 0 | OK | The command did what was asked. A session that ended normally, or a confirmation the user declined, also returns 0 |
+| 1 | INTERNAL | A bug. A short message goes to stderr, and the traceback goes to the log |
+| 2 | USAGE | Unknown command or option, a bad argument, or a confirmation needed without a terminal |
+| 3 | POLICY | The policy file is invalid (FR-POL-005) |
+| 4 | PROJECT | Not inside a git repository, no such session, or the session's project is missing |
+| 5 | ENVIRONMENT | A prerequisite is missing (FR-ENV-005), or `ANTHROPIC_API_KEY` is not set for `--api-key-env` |
+| 6 | SANDBOX | The sandbox or the gateway failed to start, or stopped unexpectedly |
+| 7 | REFUSED | A safety refusal: apply refused (FR-APP-002 – 004, 012), the project is locked by a running session, or the session is running |
+| 8 | CLEANUP | The main action finished, but cleanup failed. What is left is named (architecture § 10) |
+| 128+n | SIGNAL | Ended by signal n: 129 SIGHUP, 130 SIGINT, 143 SIGTERM |
+
+- A command stops at its first error and returns that code.
+- If cleanup then also fails, both are reported and the first code is returned.
+
+## 3. Commands
+
+### 3.1 `init`
+
+Creates `.projectfence.yaml` in the project root with the defaults from POLICY_SPEC § 4
+(FR-POL-001, D35).
+
+- If the file already exists, nothing is written: exit 7 with
+  `fix: edit the existing file, or delete it first` (FR-POL-002).
+- On success, prints the path, then:
+  `Review the file, then commit it so the rules travel with the project.`
+
+### 3.2 `check [--files]`
+
+Checks the machine and the policy. It changes nothing (FR-ENV-003).
+
+1. Machine (FR-ENV-001, FR-ENV-002, FR-ENV-004): the OS and its version, git, and each
+   prerequisite of the runtime.
+2. Policy (FR-POL-006): finds and validates `.projectfence.yaml`. If there is none, it says the
+   defaults apply.
+3. Approval: whether the current policy file is approved for this project (FR-POL-011). `check`
+   never approves a policy; only `run` does.
+4. Policy effect (FR-POL-007): for each list, the number of files it matches. With `--files`, the
+   matched paths too. Excluded files are always listed by path.
+
+Output: one row per check, with `ok`, `warn` or `fail`, the detail, and a fix for each `warn` or
+`fail`.
+
+Exit code: 0 if nothing failed. Otherwise the code of the first failure in this order: 4 project,
+5 environment, 3 policy.
+
+### 3.3 `run [--api-key-env]`
+
+Starts a session (FR-SES-001). The steps are in SESSION_SPEC § 3.
+
+- `--api-key-env`: passes the host's `ANTHROPIC_API_KEY` into the sandbox (D34, FR-AUTH-002). If
+  it is not set: exit 5. Without the flag, Claude Code uses the stored subscription login, or asks
+  the user to log in inside the sandbox (FR-AUTH-001).
+
+**Policy approval (FR-POL-011, D40).** If `.projectfence.yaml` is new or changed since it was last
+approved for this project, `run` first shows what the file allows beyond the defaults:
+- allowed domains;
+- default exclusions it drops;
+- include patterns.
+
+It then asks `Use this policy for <project>? [y/N]`. Declining exits with 0 and starts nothing.
+Without a terminal, it exits with 2.
+
+At start, it prints to stderr:
+- the session ID, the project root and the runtime;
+- counts of excluded files, read-only paths and allowed domains;
+- the Claude Code version (FR-SBX-011);
+- every warning (FR-WS-009, FR-WS-010).
+
+Then it attaches the terminal to Claude Code.
+
+At the end, it prints (FR-SES-008, FR-NET-007):
+- the session ID;
+- the number of changed files;
+- the number of blocked network attempts;
+- the log path;
+- the next steps: `projectfence review`, `projectfence apply`, `projectfence discard`.
+
+Exit codes:
+- 0 when Claude Code exits, whatever its own code (which is shown);
+- 3, 4 or 5 before the sandbox starts;
+- 6 if the sandbox or gateway fails;
+- 7 if the project is locked;
+- 128+n on a signal.
+
+### 3.4 `list [--all]`
+
+Lists the kept sessions of the current project (FR-SES-006). With `--all`, it lists the kept
+sessions of every project, with a project column. A project whose folder is gone is shown as
+`missing`.
+
+Columns: `ID`, `STARTED` (local time), `STATE`, `CHANGED` (number of files). The newest session is
+listed first. Exit 0.
+
+### 3.5 `review [id] [--stat]`
+
+Shows the session's change set (FR-REV-*). It changes nothing (FR-REV-003).
+
+1. Summary: files added, changed, deleted and renamed, and lines added and removed (FR-REV-006).
+2. Highlighted host-code files (FR-REV-004).
+3. Warnings for anything apply will refuse (FR-REV-005).
+4. The full diff in the pager (FR-REV-001, FR-REV-002). Binary files are shown as
+   `binary, <size>`. Symlinks are shown as `link -> <target>`.
+
+With `--stat`, only parts 1 to 3 are shown.
+
+Exit codes: 0; 4 if there is no such session; 7 if the session is still running.
+
+### 3.6 `apply [id] [--restore]`
+
+Applies a session's change set to the original project (FR-APP-*). The steps are in
+architecture § 8.
+
+1. Runs every check first: paths, symlinks, freshness, and a dry-run apply. Any failure means a
+   refusal (exit 7). Each refusal names the file and the reason, and the workspace is kept
+   (FR-APP-010).
+2. Prints the review summary and the highlights, then asks:
+   `Apply <n> changed files to <project>? [y/N]`
+3. Runs the freshness check and the dry run again, because the original may have changed while
+   the prompt waited. Then it backs up the touched files, applies the change set, and verifies
+   the result. On a failure, it restores the backup.
+4. On success, prints the applied files and
+   `Changes are uncommitted. Check them with git diff, then commit.`
+   The workspace is then removed (D25).
+
+`--restore`: if an earlier apply of that session was interrupted (a journal exists), it restores
+the backed-up originals (FR-APP-007).
+
+Any command that finds an interrupted apply prints a warning naming
+`projectfence apply <id> --restore`.
+
+Exit codes:
+- 0, including when the user declines;
+- 7 when refused, or when the session is running;
+- 4 if there is no such session;
+- 8 if the apply succeeded but removing the workspace failed;
+- 128+n on a signal (the journal stays for `--restore`).
+
+### 3.7 `discard [id] [--yes]`
+
+Asks `Delete session <id> and its <n> unapplied changes? [y/N]`. Then it deletes the session's
+workspace and data (FR-DIS-001, FR-DIS-002). The audit log is kept (FR-AUD-004).
+
+- With an explicit ID, it works from any folder. This is how sessions of a missing project are
+  removed.
+- Exit codes: 0; 4 if there is no such session; 7 if the session is running; 8 if deletion was
+  incomplete.
+
+### 3.8 `logout [--yes]`
+
+Asks for confirmation, then deletes the stored subscription login (FR-AUTH-005). Exit 0.
+
+### 3.9 `update [--version <v>]`
+
+Updates Claude Code inside the sandbox runtime, to the latest version or to `<v>`. Prints the old
+and the new version.
+
+This is the only command in which ProjectFence itself uses the network (FR-SBX-010,
+NFR-SEC-002). How it works depends on the runtime chosen by the spike.
+
+Exit codes: 0; 5 if a prerequisite is missing; 6 if the update fails.
+
+## 4. Examples
+
+```
+$ projectfence init
+created .projectfence.yaml
+Review the file, then commit it so the rules travel with the project.
+
+$ projectfence run
+session k3f9qa · project ~/code/shop · runtime <chosen by spike>
+excluded 4 files · read-only 2 paths · allowed domains: Anthropic only
+warning: the project has uncommitted changes; the copy includes them as they are
+... Claude Code runs here ...
+session k3f9qa ended · 7 files changed · 1 network attempt blocked
+log: ~/.local/state/projectfence/logs/k3f9qa.jsonl
+next: projectfence review   then   projectfence apply   (or projectfence discard)
+
+$ projectfence apply
+3 added · 4 changed · 0 deleted · +210 -35 lines
+highlight: .github/workflows/ci.yml changed (can run code in CI)
+Apply 7 changed files to ~/code/shop? [y/N] y
+applied 7 files. Changes are uncommitted. Check them with git diff, then commit.
+```
+
+The text above shows the shape of the output. The exact wording may change; the information and
+the streams it goes to may not.

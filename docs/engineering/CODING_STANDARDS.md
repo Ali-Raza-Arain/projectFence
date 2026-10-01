@@ -1,0 +1,96 @@
+# Coding Standards
+
+Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
+Sources: ADR-0002, ADR-0012, [architecture](../architecture/ARCHITECTURE.md), decisions D41–D43
+
+> Nothing is implemented yet. These rules apply from the first line of code.
+
+## 1. Language and tools
+
+| Item | Rule | Source |
+|---|---|---|
+| Python | 3.12 or newer. Use only standard-library features available in 3.12 | ADR-0002 |
+| Layout | `src/projectfence/`, laid out as in architecture § 12 | ADR-0002 |
+| Packaging | `pyproject.toml`, hatchling build backend, dev setup with venv + pip | D43 |
+| CLI | argparse | D41 |
+| Format and lint | `ruff format` and `ruff check` | D42 |
+| Types | `mypy --strict` on `src/`. No `Any` in a public signature without a comment explaining why | D42 |
+| Tests | pytest (see [TESTING_STRATEGY.md](TESTING_STRATEGY.md)) | D42 |
+| One check command | `make check` runs format check, lint, types and the unit and integration tests | — |
+
+## 2. Structure
+
+- Components and the direction of their dependencies follow architecture § 3. A feature component
+  never imports `cli`.
+- **Only `cli` writes to the terminal.** Other components return data or raise errors. Progress
+  reaches `cli` through callbacks, not prints.
+- **No global state**, except the resource tracker and the signal handlers in `system`.
+- Keep functions small and pure where possible. Any code that touches files, processes or the
+  network takes its paths and runners as parameters, so tests can pass fakes.
+
+## 3. Errors
+
+- One base class, `ProjectFenceError(message, fix, category)`, with the categories from
+  architecture § 10. `cli` turns an error into the two-line message and the exit code
+  (CLI_SPEC § 2).
+- Never use a bare `except:`. Never swallow an error silently.
+- An unexpected exception becomes exit 1: one line on the terminal, and the traceback in the log.
+- Cleanup errors are collected and reported, never dropped (exit 8).
+
+## 4. Security rules in code
+
+These turn the security model into rules a reviewer can check. A change that breaks one is
+rejected.
+
+| Rule | How |
+|---|---|
+| **No shell** (NFR-SEC-004) | Run external programs only through `system.run()`, with an argument list, a timeout, captured output and a minimal environment. Never use `shell=True`, `os.system`, `os.popen`, or a command built as a string. Put file names after `--`, or pass them NUL-separated |
+| **Hardened git** (architecture § 9) | Call git only through the `system` git wrapper, which disables system and global config, hooks, fsmonitor, pagers, external diff and text conversion |
+| **Workspace is untrusted** (NFR-SEC-008) | Read workspace paths with `lstat`, `O_NOFOLLOW` and `os.scandir` without following links. Handle only regular files, folders and symlinks. Never run anything from the workspace. Never use its `.git` |
+| **Path containment** (NFR-SEC-005) | Before reading or writing on the host, resolve the path and check it with the single helper `system.paths.inside(root, path)`. No other code checks containment its own way |
+| **Private files** (NFR-SEC-006) | Create files and folders through `system.files` helpers with mode 0600 or 0700. Never rely on the umask |
+| **Atomic records** | Write session records, journals and approvals to a temporary file, then rename it |
+| **Escape output** (FR-REV-007) | Every string that came from a workspace passes through `system.text.escape_untrusted()` before printing |
+| **No secrets in logs** (FR-AUD-003) | Audit events take explicit fields. Never log a whole environment, file contents, or exception text that might contain them |
+| **Fail closed** (NFR-SEC-003) | If any boundary setup step fails, raise, and do not start the sandbox. Never fall back to a weaker mode silently |
+| **Track before it exists** (NFR-REL-001) | Register a resource with the tracker before the call that creates it. A signal arriving in between must not leak it |
+
+## 5. Style
+
+- Names: `snake_case` for functions and modules, `PascalCase` for classes, `UPPER_CASE` for
+  constants.
+- Every public function has a docstring that says what it guarantees, especially the security
+  ones.
+- Use `pathlib.Path` for paths, `dataclasses` for internal data, and plain dictionaries only at
+  I/O edges (JSON records, the audit log).
+- Prefer explicit code over cleverness. A reviewer must be able to follow each security check
+  line by line.
+
+## 6. Dependencies
+
+Every runtime dependency becomes part of what users must trust. A new runtime dependency needs an
+ADR. A new development dependency needs a row in this table, with its reason, in the same change.
+
+| Package | Kind | Why | Alternative rejected |
+|---|---|---|---|
+| PyYAML | Runtime | Parses `.projectfence.yaml` with `safe_load` (ADR-0007). The standard library has no YAML parser | Hand-written parser: risky. TOML: not the chosen format |
+| hatchling | Build | Build backend (D43) | setuptools: more configuration for the same result |
+| pytest | Dev | Tests (D42) | unittest: more boilerplate |
+| pytest-cov | Dev | Coverage targets (TESTING_STRATEGY § 6) | — |
+| ruff | Dev | Format and lint (D42) | black + flake8: two tools |
+| mypy | Dev | Strict types (D42) | pyright: needs Node |
+| types-PyYAML | Dev | Types for PyYAML under `mypy --strict` | — |
+
+Version rules:
+- Runtime dependencies use a minimum version and no upper pin, unless a known break exists.
+- Development tools are pinned in a constraints file, so `make check` gives the same results
+  everywhere.
+
+## 7. Commits and changes
+
+- One task per commit, in Conventional Commits form, naming the task. For example:
+  `feat(policy): match patterns against parent folders (T2.2)`.
+- Specs change in the same commit as code that changes behavior. A change of direction needs an
+  ADR.
+- Never commit secrets, real keys, machine-specific paths or host names. Test keys are obviously
+  fake, for example `sk-ant-FAKE-FOR-TESTS`.

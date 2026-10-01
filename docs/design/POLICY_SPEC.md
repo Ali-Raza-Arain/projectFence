@@ -1,0 +1,160 @@
+# Policy File Specification (version 1)
+
+Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
+Sources: [functional requirements § 2](../requirements/FUNCTIONAL_REQUIREMENTS.md#2-policy-fr-pol),
+owner decisions D18, D19, D26, D35, D37
+
+> Nothing here is implemented yet. This is the target format.
+
+## 1. File
+
+- **Name and place:** `.projectfence.yaml` in the project root (D35). Commit it, so the rules
+  travel with the project.
+- **Encoding and size:** UTF-8, at most 64 KiB.
+- **Parsing:** YAML is parsed with a safe loader. Only mappings, lists, strings, integers and
+  numbers are accepted. Tags and custom types are rejected.
+- **The file is never copied** into a workspace, and a change set that touches it is refused
+  (FR-POL-010).
+- **If the file does not exist**, the defaults in § 4 apply.
+
+## 2. Schema
+
+```yaml
+version: 1                  # required; must be 1
+
+exclude:                    # never copied into the workspace (FR-POL-003, FR-WS-011)
+  - ".env"
+  - ".env.*"
+  - "*.pem"
+  - "*.key"
+  - "secrets/"
+
+read_only:                  # copied, visible, cannot be changed (FR-SBX-007, FR-APP-002)
+  - "docs/adr/"
+  - "config/production.json"
+
+include:                    # gitignored files to copy anyway, unless excluded (D19, D26)
+  - "vendor/generated/"
+
+network:
+  allow:                    # domains reachable besides the Anthropic API (FR-NET-003)
+    - "pypi.org"
+    - "files.pythonhosted.org"
+
+limits:                     # optional (FR-SBX-006)
+  memory_mib: 4096
+  cpus: 2
+```
+
+| Key | Type | Required | Default |
+|---|---|---|---|
+| `version` | integer, must be `1` | yes | — |
+| `exclude` | list of patterns | no | the default list (§ 4) whenever the key is absent, even if the file exists. When the key is present, exactly that list applies (D37) |
+| `read_only` | list of patterns | no | `[]` |
+| `include` | list of patterns | no | `[]` |
+| `network.allow` | list of domain names | no | `[]` |
+| `limits.memory_mib` | integer ≥ 512 | no | set after the spike (FR-SBX-005) |
+| `limits.cpus` | number > 0, at most the host's CPU count | no | set after the spike |
+
+- **Unknown keys are errors**, not warnings (FR-POL-005). There is no `writable` key (D26).
+- **The Anthropic API is always allowed** and is not listed (FR-NET-002).
+
+## 3. Patterns
+
+Patterns select paths relative to the project root, with `/` as the separator. Matching is
+case-sensitive.
+
+| Form | Meaning | Example |
+|---|---|---|
+| No `/` (apart from a trailing one) | Matches that name at any depth | `.env` matches `.env` and `api/.env` |
+| Contains `/` | Anchored to the project root | `config/production.json` |
+| Leading `/` | Anchored to the root (explicit) | `/Makefile` |
+| Trailing `/` | A folder and everything inside it | `secrets/` matches `secrets/a`, `x/secrets/b/c` |
+| `*` | Any characters except `/` | `*.pem` |
+| `?` | One character except `/` | `key?.txt` |
+| `**` | Any number of whole path segments | `docs/**/private.md` |
+
+Rejected patterns (FR-POL-009):
+- empty patterns;
+- absolute host paths, such as `/home/...` (a leading `/` means the project root, and such a
+  path does not exist there);
+- any `..` segment;
+- `!` negation;
+- character classes `[...]`;
+- backslashes.
+
+**A folder matches when any of its parent folders matches.** If `secrets/` is excluded, nothing
+under it is ever copied, whatever other lists say.
+
+## 4. Defaults
+
+When no policy file exists, ProjectFence uses this policy. `projectfence init` writes the same
+values, with comments:
+
+```yaml
+version: 1
+exclude:
+  - ".env"
+  - ".env.*"
+  - "*.pem"
+  - "*.key"
+  - "secrets/"
+read_only: []
+include: []
+network:
+  allow: []
+```
+
+`.env.*` also matches files such as `.env.example`. To copy such a file, remove the pattern or
+replace it with narrower ones.
+
+## 5. How a path is decided (FR-POL-008)
+
+For each file in the project:
+
+1. **The policy file:** never copied.
+2. **Candidate set:** tracked files, plus untracked files that git does not ignore. A gitignored
+   file is a candidate only if it matches `include`.
+3. **Matches `exclude`** (the file or any parent folder): not copied. This rule wins over
+   everything else.
+4. **Matches `read_only`:** copied, and read-only inside the sandbox.
+5. **Otherwise:** copied, and writable (D18).
+
+**At apply time, the same patterns are used against the change set.** A change to any path that
+matches `exclude` or `read_only` is refused, including a new file that did not exist before
+(FR-APP-002). This also covers paths the sandbox could not protect, such as a new file matching
+a read-only pattern. Submodule content counts as read-only (D38).
+
+## 6. Domain names (`network.allow`)
+
+- **Accepted forms:**
+  - a host name, such as `pypi.org`;
+  - `*.` followed by a domain, such as `*.githubusercontent.com`, which matches any subdomain
+    but not the bare domain.
+- **Rejected forms:**
+  - a scheme, port or path;
+  - IP addresses, because direct IP connections are always blocked (FR-NET-004);
+  - `*` anywhere other than the leading `*.`;
+  - names that are not valid DNS labels.
+- **Normalization:** names are lowercased, and a trailing dot is removed.
+
+## 7. Validation messages (FR-POL-005)
+
+Each problem is reported with its location: the key path, plus the line number when the parser
+knows it.
+
+```
+error: .projectfence.yaml:9: read_only[1]: pattern may not contain '..'
+  fix: use a path inside the project, relative to its root
+error: .projectfence.yaml: unknown key 'writable'
+  fix: remove it; every path that is not excluded or read-only is writable
+```
+
+All problems are reported together, not just the first one.
+
+## 8. Versioning
+
+- `version: 1` is this document.
+- A future format change uses `version: 2`. ProjectFence then either reads both versions or
+  explains how to migrate.
+- A file with an unknown version is an error.
