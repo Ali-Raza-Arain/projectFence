@@ -18,7 +18,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 · Source: [ROADMAP
 ProjectFence itself never needs root (N3). Installing system packages for a spike does: that is a
 👤 step.
 
-M0 to M2 are detailed. M3 to M6 are outlines until M0's ADRs refine them.
+M0 to M4 are detailed (M3 and M4 since T0.8). M5 and M6 are outlines.
 
 ---
 
@@ -107,7 +107,11 @@ captured outputs; the results went into the ADRs and specs.
   - Time the copy and the diff on three sample repositories (about 100, 5,000 and 50,000 files).
 - **Acceptance:** a safe recipe, or a recommendation to compare without git. Timing tables.
 
-### [ ] T0.7 🧪 Proof of concept, end to end
+### [x] T0.7 🧪 Proof of concept, end to end
+- Done 2026-11-11:
+  - the owner watched it: the original stayed unchanged until approval, `.env` was absent in the
+    sandbox, and the change was applied after `y`;
+  - a stale change set is refused.
 - **Depends:** T0.4, T0.5, T0.6
 - **Do:** write a throwaway script:
   - copy a sample project without its secrets;
@@ -119,7 +123,12 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** the owner watches it work, and confirms the original was untouched until the
   approval.
 
-### [ ] T0.8 👤 Decide and record
+### [x] T0.8 👤 Decide and record
+- Done 2026-11-12:
+  - ADR-0010 and ADR-0011 accepted;
+  - the docs updated with the spike results;
+  - M3 and M4 detailed;
+  - the spike login deleted.
 - **Depends:** T0.2 – T0.7
 - **Files:**
   - `docs/adr/0010-*.md` and `docs/adr/0011-*.md`;
@@ -184,7 +193,7 @@ captured outputs; the results went into the ADRs and specs.
   TTY (exit 2).
 
 ### [ ] T1.5 Safe program runner and hardened git
-- **Depends:** T1.1 · **Covers:** NFR-SEC-004
+- **Depends:** T1.1 · **Covers:** NFR-SEC-004, NFR-REL-005
 - **Files:** `src/projectfence/system/run.py`, `src/projectfence/system/git.py`, tests
 - **Do:**
   - `run(args, timeout, env, cwd)` takes an argument list only, captures output, and starts from
@@ -338,40 +347,178 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** golden output for passing, warning and failing machines (with fakes). Exit codes
   follow the CLI_SPEC order. Nothing is written to disk.
 
-## M3 — Network gateway (outline; detailed in T0.8)
+## M3 — Network gateway
 
-- [ ] **T3.1** Allowlist core:
-  - host-name matching (the Anthropic domains plus the policy);
-  - refusal of IP literals;
-  - refusal of private, loopback and link-local addresses after resolution;
-  - every decision sent to audit.
+Detailed in T0.8, from the T0.5 findings and ADR-0011.
 
-  Covers: FR-NET-002 – 006.
-- [ ] **T3.2** 🧪 Endpoint wiring per ADR-0011. No other route out of the sandbox. Covers:
-  FR-NET-001, FR-NET-004.
-- [ ] **T3.3** Gateway lifecycle in the tracker; fail closed; the blocked-attempt count. Covers:
-  FR-NET-007, FR-NET-008, NFR-SEC-003.
-- [ ] **T3.4** 🧪 Network escape tests. Covers: TH-09, TH-10.
+### [ ] T3.1 Gateway decision core
+- **Depends:** T2.3, T1.6 · **Covers:** FR-NET-002, FR-NET-003, FR-NET-004, TH-10
+- **Files:** `src/projectfence/gateway/decide.py`, tests
+- **Do:**
+  - Normalize host names: lowercase, strip a trailing dot.
+  - Allow the built-in domains (`api.anthropic.com`, `platform.claude.com`) and the policy list:
+    exact names, or `*.` suffixes that do not match the bare domain.
+  - Refuse IP literals, IPv4 and IPv6.
+  - For an allowed name: resolve it once, refuse it if any address is loopback, private,
+    link-local, unspecified or multicast, and return the checked address. The connection goes to
+    that address, so DNS cannot change the answer between the check and the connect.
+  - The resolver is a parameter, so tests pass a fake one.
+- **Acceptance:** table tests for:
+  - upper case and trailing dots;
+  - a `*.` rule against the bare domain;
+  - IPv4 and IPv6 literals;
+  - names resolving to `127.0.0.1`, `10.x`, `192.168.x`, `169.254.169.254`, `::1` and `fc00::`.
 
-## M4 — Sandbox and sessions (outline; detailed in T0.8)
+### [ ] T3.2 Forward proxy on a Unix socket
+- **Depends:** T3.1, T1.7, T1.8 · **Covers:** FR-NET-005, FR-NET-006, NFR-SEC-006
+- **Files:** `src/projectfence/gateway/server.py`, tests
+- **Do:**
+  - Build an asyncio server on a Unix socket, inside a 0700 folder at
+    `$XDG_RUNTIME_DIR/projectfence/<session-id>/`. If the path does not fit in 108 bytes, refuse
+    (fail closed).
+  - Accept only `CONNECT`. Refuse plain HTTP.
+  - Call T3.1 for each request, connect to the checked address, and pipe bytes with timeouts.
+  - Send each decision to audit, with byte counts and no contents.
+  - A block answers 403 and the session goes on.
+  - The upstream connector is a parameter, so tests need no network.
+- **Acceptance:** integration tests on a real socket with a fake upstream:
+  - allowed, blocked, an IP literal, plain HTTP, a slow client;
+  - the folder and socket permissions;
+  - the over-long path.
 
-- [ ] **T4.1** 🧪 Runtime implementation per ADR-0010:
-  - prerequisites, start, wait, stop and find_leftovers;
-  - mounts, read-only paths, capabilities, limits, environment and terminal.
+### [ ] T3.3 🧪 Relay that works in any image
+- **Depends:** T3.2
+- **Covers:** FR-NET-001, FR-NET-004 (the in-sandbox side)
+- **Files:** `src/projectfence/gateway/relay*`
+- **Do:**
+  - The spike's relay used perl from `ubuntu:24.04`. A user's `sandbox.image` (D56) may have
+    neither perl nor Python.
+  - Compare two designs, and record the choice in ADR-0011 (or a new ADR if it changes the
+    decision):
+    - (a) a relay container from ProjectFence's own image, in a Podman pod that shares the
+      sandbox's network namespace;
+    - (b) a small static relay binary, mounted read-only.
+- **Acceptance:** the chosen relay works with `ubuntu:24.04` and with an image that has no perl or
+  Python, such as `busybox`. The agent cannot reach anything but the socket.
 
-  Covers: FR-SBX-001 – 009, FR-ENV-001.
-- [ ] **T4.2** Login: the login folder, `--api-key-env`, and `logout`. Covers: FR-AUTH-*, D34.
-- [ ] **T4.3** Session IDs, records, states, the per-project lock, and stale recovery. Covers:
-  FR-SES-002, FR-SES-004, FR-SES-007.
-- [ ] **T4.4** 🧪 `run` end to end (SESSION_SPEC § 3), with the start and end summaries. A first session
-  works with the default policy. Every setup failure stops the session. Covers: FR-SES-001,
-  FR-SES-003, FR-SES-005, FR-SES-008, FR-ENV-005, NFR-SEC-003, NFR-USE-002.
-- [ ] **T4.5** `list` and `list --all`. Covers: FR-SES-006.
-- [ ] **T4.6** `update`, and the version shown at start. Covers: FR-SBX-010, FR-SBX-011,
-  NFR-COMP-002.
-- [ ] **T4.7** 🧪 Sandbox and escape tests: TH-01, TH-04, TH-05, TH-17 – TH-21. Kill and recovery
-  tests. A check that ProjectFence itself opens no connection. Covers: NFR-REL-001, NFR-REL-002,
-  NFR-SEC-002.
+### [ ] T3.4 Gateway lifecycle
+- **Depends:** T3.2, T3.3 · **Covers:** FR-NET-007, FR-NET-008, NFR-SEC-003
+- **Files:** `src/projectfence/gateway/`, `src/projectfence/sessions/`, tests
+- **Do:**
+  - Start the gateway before the sandbox, and register it with the tracker. If it is not ready,
+    the sandbox does not start.
+  - Stop it after the sandbox, and remove its folder.
+  - Report the number of blocked attempts. Repeats of the same host are counted, not listed.
+- **Acceptance:**
+  - a forced start failure means no sandbox and exit 6;
+  - after any end of the session, no gateway process and no folder is left.
+
+### [ ] T3.5 🧪 Network escape tests
+- **Depends:** T3.4 · **Covers:** TH-09, TH-10, FR-VER-003 (network items)
+- **Files:** `tests/escape/test_network.py`
+- **Do:** port the T0.5 checks to the real ProjectFence wiring:
+  - interfaces;
+  - an allowed domain and a blocked domain;
+  - an IP literal through the gateway;
+  - direct TCP and DNS;
+  - a host LAN listener, with a host-side control;
+  - link-local addresses;
+  - an allowed name that resolves to a private address (with a test resolver).
+- **Acceptance:** all blocked except the allowed domain. The control proves that the listener is
+  reachable from the host.
+
+## M4 — Sandbox and sessions
+
+Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
+
+### [ ] T4.1 🧪 Podman runtime
+- **Depends:** T1.5, T1.7, T2.7 · **Covers:** FR-SBX-001 – 009, FR-SBX-012, FR-SBX-013, TH-25
+- **Files:** `src/projectfence/sandbox/`, tests
+- **Do:**
+  - Implement `prerequisites`, `start`, `wait`, `stop` and `find_leftovers` with the recipe in
+    ARCHITECTURE § 5.
+  - Pass only the listed environment variables, including the two non-essential-traffic switches.
+  - Apply limits from the policy (D58).
+  - Mount read-only paths `:ro`.
+  - Always use the session folder as the current folder.
+  - Name and label containers, so leftovers are found.
+- **Acceptance:**
+  - unit tests on the generated argument list (with a fake runner);
+  - sandbox tests: the T0.2 boundary checks pass through this code;
+  - an OOM inside a session leaves no file outside the session folder.
+
+### [ ] T4.2 🧪 `update`: pinned binary and default image
+- **Depends:** T4.1 · **Covers:** FR-SBX-010, FR-SBX-011, FR-SBX-014, NFR-COMP-002
+- **Files:** `src/projectfence/sandbox/image/` (Containerfile), `src/projectfence/cli/`, tests
+- **Do:**
+  - Copy the host's resolved `claude` binary into `claude-bin/<version>`.
+  - Build the default image (`ubuntu:24.04` plus git and Python 3) under a ProjectFence-owned
+    name.
+  - Print the old and new versions.
+  - Never download outside this command.
+- **Acceptance:**
+  - `update` works on the owner's machine (the owner runs it, because it downloads);
+  - `run` uses the pinned binary even after the host's Claude Code updates itself.
+
+### [ ] T4.3 Login and per-project Claude config
+- **Depends:** T4.1 · **Covers:** FR-AUTH-001 – 006, D57
+- **Files:** `src/projectfence/auth/`, tests
+- **Do:**
+  - Keep the credentials file in `auth/` (0600, in a 0700 folder).
+  - Give each project a Claude config folder `claude/<project-id>/`.
+  - Mount only the credentials file into it.
+  - Add `--api-key-env` and `logout`.
+- **Acceptance:**
+  - a second session in the same project shows no theme or trust screens;
+  - a session in another project cannot see the first project's history;
+  - the host's `~/.claude` is never read.
+
+### [ ] T4.4 Session records, lock and recovery
+- **Depends:** T1.7, T2.7 · **Covers:** FR-SES-002, FR-SES-004, FR-SES-007
+- **Files:** `src/projectfence/sessions/`, tests
+- **Do:** IDs, `session.json`, the states and the recovery rule of SESSION_SPEC § 2, and the
+  per-project lock.
+- **Acceptance:**
+  - a killed run is recovered by the next command, but not by `check`;
+  - a second `run` in the same project is refused while one runs.
+
+### [ ] T4.5 🧪 `run` end to end
+- **Depends:** T3.4, T4.1 – T4.4, T2.9, T2.10
+- **Covers:** FR-SES-001, FR-SES-003, FR-SES-005, FR-SES-008, FR-ENV-005, NFR-SEC-003,
+  NFR-USE-002, NFR-PERF-001
+- **Files:** `src/projectfence/cli/`, `src/projectfence/sessions/`, tests
+- **Do:** SESSION_SPEC § 3, with the start and end summaries of CLI_SPEC § 3.3.
+- **Acceptance:**
+  - the owner runs a real session on a sample project with the default policy;
+  - every setup failure stops the session;
+  - the start time meets NFR-PERF-001.
+
+### [ ] T4.6 `list`
+- **Depends:** T4.4 · **Covers:** FR-SES-006
+- **Files:** `src/projectfence/cli/`, tests
+- **Do:** CLI_SPEC § 3.4, including `--all` and missing projects.
+- **Acceptance:** golden output.
+
+### [ ] T4.7 Runtime checks in `check`
+- **Depends:** T4.1, T2.10 · **Covers:** FR-ENV-001 – 004 (runtime part), FR-ENV-006
+- **Files:** `src/projectfence/envcheck/`, tests
+- **Do:**
+  - Report Podman, subordinate IDs, delegated cgroup controllers, the image and the pinned
+    binary.
+  - Report the AppArmor label of the `check` process, and warn when it is not `unconfined`.
+- **Acceptance:** golden output for each state, using fakes.
+
+### [ ] T4.8 🧪 Sandbox and escape tests
+- **Depends:** T4.5
+- **Covers:** TH-01, TH-04, TH-05, TH-17 – TH-21, TH-25, NFR-REL-001, NFR-REL-002, NFR-REL-005,
+  NFR-SEC-002
+- **Files:** `tests/sandbox/`, `tests/escape/`
+- **Do:** port the T0.2 checks, then add:
+  - kill and recovery at each stage;
+  - a process list after each command (no leftover git or gateway);
+  - a check that ProjectFence opens no connection of its own.
+- **Acceptance:** all pass on the owner's machine. Each security test is shown to fail with its
+  control removed.
 
 ## M5 — Review, apply and discard (outline)
 

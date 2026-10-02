@@ -104,8 +104,8 @@ What this does not cover is listed in the security model, § 4.
 | Workspace | Copy tracked and non-ignored files, leaving out excluded paths. Keep the workspace in the user's XDG data folder with its own git baseline (K1, D19, D20) | Several sessions on one project at once |
 | Policy | Exclude and read-only paths, an include list for gitignored files, and a network allowlist. Exclude beats read-only; every other path is writable. Paths are resolved, and links cannot reach outside the workspace. The policy can be checked without starting a session (K2, K3, D18, D26, D28) | Profiles reused across projects |
 | Read-only | The agent can see read-only files. A patch that changes them is refused (K4) | — |
-| Sandbox | Rootless. No host home, `~/.ssh`, `~/.claude`, Docker socket or SSH agent. Capabilities dropped. Memory and CPU limits. The runtime is chosen by a spike (K5, K6) | MicroVM backend |
-| Login | Subscription login or API key, kept in a separate ProjectFence folder (K7) | Credential proxy |
+| Sandbox | Rootless Podman (ADR-0010). No host home, `~/.ssh`, `~/.claude`, Docker socket or SSH agent. Capabilities dropped. Memory, CPU and process limits. The image is the user's choice, with a default built by `update` (K5, K6, D56) | MicroVM backend |
+| Login | Subscription login or API key. Credentials kept in a separate ProjectFence file; each project has its own Claude config (K7, D57) | Credential proxy |
 | Network | Denied by default. The Anthropic API is allowed, plus the domains the user lists. No direct-IP bypass. Allows and blocks are logged (K8) | Packet-level TLS host checks. Option to end the session on a block |
 | Session | Sandbox and processes removed on exit, error or Ctrl+C. The workspace is kept until the user applies or discards it. Kept sessions can be listed (K9, D28) | Live status view |
 | Review and apply | Show the full change set, with changes to files that can later run code on the host highlighted. Apply only on approval. Refuse stale patches. Back up touched files before applying and restore them if the apply fails. Discard on request (K10–K12, D17, D28) | — |
@@ -167,7 +167,7 @@ commands.
 ## 9. MVP definition
 
 The MVP is complete when:
-- every KEEP item K1–K18 in the brief is built, documented and tested; and
+- every KEEP item K1–K19 in the brief is built, documented and tested; and
 - the success criteria in § 10 are met.
 
 Milestones and versions are in the roadmap.
@@ -191,10 +191,9 @@ Milestones and versions are in the roadmap.
 
 **Assumptions** (each one is checked by the spike or an ADR)
 - **A1:** ~~The language is chosen by ADR.~~ Closed: Python (D31), recorded in an ADR.
-- **A2:** A rootless runtime works on Ubuntu 24.04, which restricts unprivileged user namespaces
-  through AppArmor.
-- **A3:** Claude Code runs inside the chosen sandbox, with its login in a separate folder.
-- **A4:** Claude Code works through a proxy that allows only listed domains.
+- **A2:** ~~A rootless runtime works on Ubuntu 24.04.~~ Closed: rootless Podman works (T0.2, ADR-0010).
+- **A3:** ~~Claude Code runs inside the sandbox with a separate login.~~ Closed: it does (T0.4, T0.7).
+- **A4:** ~~Claude Code works through an allowlisting proxy.~~ Closed: it does, with `api.anthropic.com` and `platform.claude.com` (T0.4, T0.7).
 - **A5:** `git` is installed on the host.
 - **A6:** The policy file is YAML. Both sources propose it; the policy spec confirms it.
 

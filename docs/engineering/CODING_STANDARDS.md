@@ -53,6 +53,9 @@ rejected.
 | **Escape output** (FR-REV-007) | Every string that came from a workspace passes through `system.text.escape_untrusted()` before printing |
 | **No secrets in logs** (FR-AUD-003) | Audit events take explicit fields. Never log a whole environment, file contents, or exception text that might contain them |
 | **Fail closed** (NFR-SEC-003) | If any boundary setup step fails, raise, and do not start the sandbox. Never fall back to a weaker mode silently |
+| **Runtime current folder** (FR-SBX-013) | Start `podman` with the session folder as the current folder, never the project |
+| **No background git** (NFR-REL-005) | Every git call sets `gc.auto=0` and `maintenance.auto=false` |
+| **No `GIT_ATTR_SOURCE` in apply** (T0.6) | Set it only for building the change set. git 2.43 crashes in `apply` when it is set. A crash is a failure |
 | **Track before it exists** (NFR-REL-001) | Register a resource with the tracker before the call that creates it. A signal arriving in between must not leak it |
 
 ## 5. Style

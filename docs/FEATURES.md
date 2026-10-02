@@ -23,13 +23,13 @@ tracked in the roadmap and the task list.
 
 | ID | Feature | Milestone | Status | Requirements | Acceptance summary |
 |---|---|---|---|---|---|
-| F-01 | Environment check | M2, M4 | Planned | FR-ENV-001 – 005 | Reports every runtime prerequisite with a fix. Changes nothing. The same checks gate session start |
+| F-01 | Environment check | M2, M4 | Planned | FR-ENV-001 – 006 | Reports every runtime prerequisite with a fix. Changes nothing. The same checks gate session start |
 | F-02 | Policy file with safe defaults, and a policy check | M2 | Planned | FR-POL-001 – 007 | Creates a policy with default secret exclusions and only the Anthropic API allowed. Never overwrites. Invalid policies are explained. Can be checked without a session |
 | F-03 | Path rules and policy approval | M2 | Planned | FR-POL-008 – 011 | Exclude beats read-only. Every other path is writable. Patterns cannot reach outside the project. The policy file is never copied or patched. A new or changed policy is used only after the user approves it |
 | F-04 | Safe copy and baseline | M2 | Planned | FR-WS-001 – 008, FR-WS-011 | Tracked and non-ignored files are copied into the XDG data folder. No excluded files, no `.git`, no links outside. One baseline commit. Fingerprints recorded |
 | F-05 | Start-of-session warnings | M2 | Planned | FR-WS-009, FR-WS-010 | Warns about uncommitted changes, submodules, symlinks pointing outside, and Git LFS, and says how each is handled |
-| F-06 | Isolated sandbox | M4 | Planned | FR-SBX-001 – 011 | Claude Code runs rootless. It sees only the workspace and its login folder. Capabilities are dropped, limits are set, read-only paths are enforced, and no host environment leaks in |
-| F-07 | Claude login | M4 | Planned | FR-AUTH-001 – 005 | Subscription login or API key, kept in ProjectFence's own private folder. The host's `~/.claude` is never touched |
+| F-06 | Isolated sandbox | M4 | Planned | FR-SBX-001 – 014 | Claude Code runs rootless. It sees only the workspace and its login folder. Capabilities are dropped, limits are set, read-only paths are enforced, and no host environment leaks in. The image comes from the policy, or is the default built by `update` |
+| F-07 | Claude login | M4 | Planned | FR-AUTH-001 – 006 | Subscription login or API key. Credentials are kept in one private file; each project has its own Claude config. The host's `~/.claude` is never touched |
 | F-08 | Network allowlist | M3 | Planned | FR-NET-001 – 008 | Only the Anthropic API and listed domains are reachable. No direct-IP, host or local-network access. Every attempt is logged. Fails closed |
 | F-09 | Session lifecycle | M4 | Planned | FR-SES-001 – 008 | One command starts a session. The sandbox is always removed at the end, and leftovers are removed by the next command. The workspace is kept. Sessions can be listed |
 | F-10 | Change review | M5 | Planned | FR-REV-001 – 007 | Shows every change since the baseline. Highlights host-code files. Warns about changes that apply will refuse. Read-only |

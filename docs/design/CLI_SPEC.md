@@ -92,8 +92,12 @@ Creates `.projectfence.yaml` in the project root with the defaults from POLICY_S
 
 Checks the machine and the policy. It changes nothing (FR-ENV-003).
 
-1. Machine (FR-ENV-001, FR-ENV-002, FR-ENV-004): the OS and its version, git, and each
-   prerequisite of the runtime.
+1. Machine (FR-ENV-001, FR-ENV-002, FR-ENV-004, FR-ENV-006):
+   - the OS and its version;
+   - the AppArmor label of the `check` process itself;
+   - git;
+   - each prerequisite of the runtime: Podman, subordinate IDs, delegated cgroup controllers,
+     the sandbox image, and the pinned Claude Code binary.
 2. Policy (FR-POL-006): finds and validates `.projectfence.yaml`. If there is none, it says the
    defaults apply.
 3. Approval: whether the current policy file is approved for this project (FR-POL-011). `check`
@@ -125,7 +129,7 @@ It then asks `Use this policy for <project>? [y/N]`. Declining exits with 0 and 
 Without a terminal, it exits with 2.
 
 At start, it prints to stderr:
-- the session ID, the project root and the runtime;
+- the session ID, the project root, the runtime and the image;
 - counts of excluded files, read-only paths and allowed domains;
 - the Claude Code version (FR-SBX-011);
 - every warning (FR-WS-009, FR-WS-010).
@@ -213,15 +217,20 @@ workspace and data (FR-DIS-001, FR-DIS-002). The audit log is kept (FR-AUD-004).
 
 Asks for confirmation, then deletes the stored subscription login (FR-AUTH-005). Exit 0.
 
-### 3.9 `update [--version <v>]`
+### 3.9 `update`
 
-Updates Claude Code inside the sandbox runtime, to the latest version or to `<v>`. Prints the old
-and the new version.
+Prepares what sessions run, and changes nothing else (FR-SBX-010, FR-SBX-014):
 
-This is the only command in which ProjectFence itself uses the network (FR-SBX-010,
-NFR-SEC-002). How it works depends on the runtime chosen by the spike.
+1. Copies the Claude Code CLI found on the host (`claude` on PATH, resolved) into ProjectFence's
+   data folder as the pinned binary, and prints the old and the new version.
+2. Builds or refreshes the default sandbox image locally, from `ubuntu:24.04` with git and
+   Python 3.
 
-Exit codes: 0; 5 if a prerequisite is missing; 6 if the update fails.
+This is the only command in which ProjectFence itself uses the network: it may download the base
+image and the packages (NFR-SEC-002). How long `update` takes depends on that download.
+
+Exit codes: 0; 5 if a prerequisite is missing (for example, no `claude` on PATH); 6 if the image
+build fails.
 
 ## 4. Examples
 

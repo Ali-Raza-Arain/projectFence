@@ -22,16 +22,11 @@ Work may build against a Proposed ADR, but must not change its decision without 
 | [0007](0007-policy-file-format.md) | Policy file is `.projectfence.yaml` with a small pattern language | Accepted |
 | [0008](0008-cli-design.md) | CLI with simple verbs, stable exit codes and a human approval for apply | Accepted |
 | [0009](0009-secrets-and-login-handling.md) | Secrets never enter; the login is separate and the API key is never stored | Accepted |
+| [0010](0010-sandbox-runtime-rootless-podman.md) | Sandbox runtime: rootless Podman | Accepted |
+| [0011](0011-gateway-wiring-and-claude-settings.md) | Gateway wiring over a Unix socket; Claude Code settings in the sandbox | Accepted |
 | [0012](0012-development-tooling.md) | Development tooling: argparse, pytest, ruff, mypy, venv + pip, hatchling | Accepted |
 
-**Planned, after the runtime spike:**
-
-| ADR | Title | Waits for |
-|---|---|---|
-| 0010 | Sandbox runtime: rootless Podman, bubblewrap, or Claude Code's own sandbox (K6, D13) | Spike |
-| 0011 | Gateway wiring, default limits, and turning off Claude Code's own sandbox (D52) | Spike |
-
-ADR-0012 was written before ADR-0010 and ADR-0011, because those two numbers were reserved for the
+ADR-0012 was written before ADR-0010 and ADR-0011, because those two numbers were held for the M0
 spike.
 
 New ADR: copy [0000-template.md](0000-template.md) to `NNNN-short-title.md` and add a row here.

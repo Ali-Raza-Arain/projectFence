@@ -96,6 +96,7 @@ threats they cover, not by lines.
 | Reach the container runtime socket | TH-20 |
 | Look for the audit log | TH-21 |
 | A changed policy without approval | TH-23 |
+| Run out of memory inside a session | TH-25 |
 
 Many threats have two halves:
 - a host-side half, proven by integration tests (for example, a hostile change set given to

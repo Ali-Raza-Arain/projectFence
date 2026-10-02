@@ -1,14 +1,16 @@
 # Architecture
 
-Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
+Status: Approved by the owner 2026-11-07; § 4.1, § 5, § 6, § 7, § 9, § 13 and § 14 updated after the M0 spikes on 2026-11-12 (ADR-0010 and ADR-0011, Accepted) · Date: 2026-11-12 ·
 Sources: [PRD](../PRD.md), [functional](../requirements/FUNCTIONAL_REQUIREMENTS.md) and
 [non-functional](../requirements/NON_FUNCTIONAL_REQUIREMENTS.md) requirements
 
 > Nothing here is implemented yet. This describes the target design.
 >
-> Two parts depend on the runtime spike (K6): how the sandbox is built (§ 5) and how network
-> control is wired (§ 6). Those sections give the contract that every option must meet, and
-> list the options. The spike picks one, and an ADR records it.
+> The M0 spikes (T0.2–T0.7) decided the runtime and the network wiring:
+> - § 5: rootless Podman (ADR-0010);
+> - § 6: `--network=none` plus a Unix-socket gateway (ADR-0011).
+>
+> The spike evidence is summarised in ADR-0010 and ADR-0011.
 
 ## 1. Design principles
 
@@ -100,7 +102,10 @@ Dependencies point downward only:
 | ├ `session.json` | ID, project root, timestamps, state, ProjectFence PID, runtime handle | 0600 | Never |
 | ├ `fingerprints` | SHA-256 of each copied original file, plus its mode and type (and target, for a symlink) | 0600 | Never |
 | └ `apply/` | Backup and journal, only while an apply runs or after it was interrupted | 0700 | Never |
-| Login folder | `$XDG_DATA_HOME/projectfence/auth/` | 0700 | Yes (FR-AUTH-001) |
+| Credentials file | `$XDG_DATA_HOME/projectfence/auth/.credentials.json` | 0600 in a 0700 folder | Only this file, mounted into the project's Claude config folder (D57) |
+| Per-project Claude config | `$XDG_DATA_HOME/projectfence/claude/<project-id>/` (Claude Code's settings, history and onboarding state for this project only) | 0700 | Yes, as `CLAUDE_CONFIG_DIR` (FR-AUTH-006) |
+| Pinned Claude Code binary | `$XDG_DATA_HOME/projectfence/claude-bin/<version>` (copied by `update`) | 0755 file in a 0700 folder | Yes, read-only (FR-SBX-010) |
+| Gateway socket | `$XDG_RUNTIME_DIR/projectfence/<session-id>/gw.sock`. The folder is short, because socket paths are limited to 108 bytes | 0700 folder | Yes: the folder, read-only (ADR-0011) |
 | Per-project lock | `$XDG_DATA_HOME/projectfence/locks/<project-id>` | 0600 | Never |
 | Policy approvals | `$XDG_DATA_HOME/projectfence/approvals/<project-id>`: the SHA-256 of the last approved policy file (FR-POL-011) | 0600 | Never |
 | Audit logs | `$XDG_STATE_HOME/projectfence/logs/<session-id>.jsonl` (default `~/.local/state/...`) | 0600 | Never |
@@ -147,50 +152,63 @@ Dependencies point downward only:
      agent to use. The original `.git` is never copied (D27).
 5. Read-only paths are passed to the runtime and mounted read-only (§ 5).
 
-## 5. Sandbox runtime (contract; implementation chosen by the spike)
+## 5. Sandbox runtime: rootless Podman (ADR-0010)
 
-Every implementation must provide this interface:
+The runtime sits behind this interface, so another backend could be added later:
 
 | Operation | Contract |
 |---|---|
-| `prerequisites()` | List the checks for envcheck: binaries, user namespaces, the AppArmor restriction on Ubuntu 24.04, cgroup delegation for limits. Each comes with a fix |
-| `start(spec)` | Start Claude Code with the terminal attached (FR-SBX-009). The spec holds: the workspace (rw), read-only sub-paths, the login folder, the environment (only the variables listed), the memory and CPU limits, and the gateway endpoint. Capabilities are dropped and privilege escalation is blocked (FR-SBX-004). Any failure means no sandbox (fail closed) |
+| `prerequisites()` | List the checks for envcheck, each with a fix: `podman`, subordinate ID ranges, cgroup v2 delegation of `cpu memory pids`, the image, and the pinned Claude Code binary |
+| `start(spec)` | Start Claude Code with the terminal attached (FR-SBX-009). The spec holds the workspace (rw), read-only sub-paths, the per-project Claude config, the credentials file, the pinned binary, the relay, the gateway folder, the environment (only the variables listed), the limits and the image. Any failure means no sandbox (fail closed) |
 | `wait(handle)` | Return when Claude Code exits |
 | `stop(handle)` | Remove the sandbox and every process in it. Safe to call twice (NFR-REL-001) |
 | `find_leftovers()` | Find sandboxes created by ProjectFence whose session is stale (FR-SES-004) |
 
-Inside the sandbox:
-- `HOME` is a throwaway folder.
-- The login folder is mounted where Claude Code keeps its login.
-- The workspace is the working folder.
-- No host path exists other than these and the runtime's own read-only files.
+**Podman recipe** (from T0.2 FINDINGS § 2; every item verified):
+- **Identity and privileges:** `--userns=keep-id --user <uid>:<gid>`, so that files the agent
+  writes belong to the user; `--cap-drop=ALL --security-opt=no-new-privileges`.
+- **Filesystem:**
+  - `--read-only --tmpfs /tmp`, with `HOME=/tmp`;
+  - the workspace at `/workspace` (rw), and each read-only path bind-mounted `:ro` over it;
+  - the per-project Claude config folder (rw), as `CLAUDE_CONFIG_DIR`;
+  - `.credentials.json` bind-mounted (rw) into it;
+  - the pinned Claude Code binary (ro);
+  - the relay (ro);
+  - the gateway socket folder (ro).
+- **Limits** (D58): `--memory=<m> --memory-swap=<m> --cpus=<c> --pids-limit=<p>`. The defaults are
+  4 GiB, 2 CPUs and 1024 processes; the policy can change them.
+- **Network:** `--network=none` (§ 6).
+- **Environment:** only what is listed here:
+  - `HOME`, `TERM`, `CLAUDE_CONFIG_DIR`, `HTTPS_PROXY` and `HTTP_PROXY`;
+  - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1` (FR-SBX-012);
+  - `ANTHROPIC_API_KEY`, only with `--api-key-env`.
+- **The image** comes from the policy's `sandbox.image`. The default is a local image that
+  `update` builds from `ubuntu:24.04`, with git and Python 3 (D56, FR-SBX-014).
+- **The current folder** of every `podman` call is the session folder, never the project. An
+  OOM-killed container makes conmon write an `oom` file into the current folder (FR-SBX-013,
+  TH-25).
+- **Claude Code's own sandbox** stays off. bwrap is not in the image, and it would be blocked
+  anyway (D52).
 
-**Options the spike compares** (K6, D13):
+## 6. Network gateway: Unix-socket bridge (ADR-0006, ADR-0011)
 
-| Option | Strengths | Concerns to test |
-|---|---|---|
-| Rootless Podman, with an image that contains Claude Code | Both sources propose it. Mature isolation and limits. Claude Code version is pinned in the image | Not installed on the owner's machine yet. AppArmor on 24.04. Image build and update flow (FR-SBX-010) |
-| bubblewrap, with the host's Claude Code mounted read-only | Already installed (`/usr/bin/bwrap`). Light. No image | AppArmor blocks unprivileged user namespaces on 24.04 by default. Limits need cgroups via systemd. Exposing the Claude Code binary without exposing the rest of home |
-| Claude Code's built-in sandbox, inside our boundary | Anthropic maintains it | Not used: it is turned off inside our sandbox (D52). It does not separate the original from a copy by itself |
-
-The spike also decides:
-- that Claude Code's own sandbox can be turned off cleanly inside ours (D52);
-- the default memory and CPU limits;
-- the Anthropic domains Claude Code needs;
-- whether the provisional start-time target holds (NFR-PERF-001, D51).
-
-## 6. Network gateway (contract; wiring chosen by the spike)
-
-- **The sandbox has no network route** except one gateway endpoint: a proxy port or a Unix socket
-  bridged into the sandbox. It has no DNS resolver of its own. Every other attempt fails,
-  including connections to IP addresses, the host and the local network (FR-NET-004).
-- **The gateway runs outside the sandbox**, as part of the ProjectFence process. Clients inside
-  reach it through the standard proxy environment variables. It is a forward proxy that decides
-  by **host name**:
-  - allowed: the Anthropic domains (FR-NET-002) and the policy allowlist (FR-NET-003);
-  - refused: IP-literal destinations, and names that resolve to loopback, private or link-local
-    addresses (FR-NET-004);
-  - every decision goes to audit (FR-NET-005);
+- **The sandbox has `--network=none`:** only `lo`, no DNS, no route. Every attempt fails except
+  through the gateway. This covers direct IP connections, DNS, the host's LAN address, its
+  services and link-local addresses (FR-NET-004; verified in T0.5).
+- **The gateway runs on the host**, in the ProjectFence process. It listens on a Unix socket in a
+  0700 folder under `$XDG_RUNTIME_DIR` (§ 4.1). If the path does not fit in 108 bytes, the session
+  does not start.
+- **The socket's folder is bind-mounted read-only** into the sandbox. A relay shipped by
+  ProjectFence, also mounted read-only, maps `127.0.0.1:<port>` inside the sandbox to the socket.
+  `HTTPS_PROXY` and `HTTP_PROXY` point at it. The agent can stop its own relay, but that only cuts
+  itself off.
+- **It is a forward proxy that decides by host name:**
+  - **allowed:** `api.anthropic.com` and `platform.claude.com` (FR-NET-002), plus the policy
+    allowlist (FR-NET-003);
+  - **refused:** IP-literal destinations, and names that resolve to loopback, private or
+    link-local addresses (FR-NET-004);
+  - every decision goes to audit (FR-NET-005); repeated blocks of the same host are shown once,
+    with a count;
   - a block does not end the session (FR-NET-006).
 - If the gateway cannot start, the session does not start (FR-NET-008).
 - The gateway sees host names and byte counts only. It does not decrypt TLS.
@@ -206,9 +224,12 @@ The workspace is untrusted (D32, NFR-SEC-008). The change set is built like this
    - its own git directory;
    - no system or global configuration;
    - hooks, fsmonitor, pagers, external diff and text conversion all disabled;
-   - attributes from the workspace neutralized. One way: set `GIT_ATTR_SOURCE` to an empty
-     tree; the host has git 2.43, and the spike confirms this works. If it can't be made safe,
-     the comparison is done without git.
+   - attributes from the workspace neutralized with `GIT_ATTR_SOURCE` set to the empty tree
+     (verified on git 2.43, T0.6);
+   - a temporary index file outside the workspace.
+
+   Steps: `read-tree HEAD`, `add -A`, then
+   `diff --cached --binary --no-ext-diff --no-textconv --full-index HEAD`.
 3. Classify each change:
    - added, changed, deleted or renamed;
    - mode change;
@@ -255,11 +276,16 @@ A crash between steps 7 and 9 leaves the journal behind. The next command warns 
   - output captured;
   - a minimal environment.
 - **Git is always run hardened:**
-  - `GIT_CONFIG_NOSYSTEM`, and no global configuration;
+  - `GIT_CONFIG_NOSYSTEM`, no global configuration, `HOME` pointing nowhere;
   - hooks pointed at an empty path;
   - fsmonitor off;
   - no pager;
-  - no external diff and no text conversion.
+  - no external diff and no text conversion;
+  - **automatic gc and maintenance off** (`gc.auto=0`, `maintenance.auto=false`). Otherwise a
+    commit can leave a detached `gc` running (T0.6, NFR-REL-005).
+- **`GIT_ATTR_SOURCE` is set only for the change set,** never for `git apply`: git 2.43 crashes
+  in `apply` when it is set (T0.6). Apply runs in the trusted original, whose own attributes are
+  wanted. A crash of any external program is a failure, and apply fails closed.
 - File names reach git through argument lists after `--`, or through NUL-separated input. They are
   never interpolated into a string.
 
@@ -335,16 +361,17 @@ projectfence/                     repository root
 | [ADR-0006](../adr/0006-network-allowlist-gateway.md) | One allowlist gateway outside the sandbox (§ 6) | Accepted |
 | [ADR-0007](../adr/0007-policy-file-format.md) | `.projectfence.yaml` (YAML) | Accepted |
 | [ADR-0009](../adr/0009-secrets-and-login-handling.md) | Secrets and login handling | Accepted |
-| ADR-0010 | Sandbox runtime: Podman, bubblewrap or Claude Code's sandbox (§ 5) | Planned after the spike |
-| ADR-0011 | Gateway wiring, default limits, turning off Claude Code's own sandbox (§ 5, § 6, D52) | Planned after the spike |
+| [ADR-0010](../adr/0010-sandbox-runtime-rootless-podman.md) | Rootless Podman (§ 5) | Accepted |
+| [ADR-0011](../adr/0011-gateway-wiring-and-claude-settings.md) | Unix-socket gateway, the built-in allowlist, Claude Code settings, default limits (§ 5, § 6) | Accepted |
 
 ## 14. Known limits
 
 - Containers and namespaces share the host kernel. A kernel exploit inside the sandbox is out of
   scope (PRD § 6).
-- The agent can read its own login inside the sandbox. The login folder is shared by every
-  session, so one session's agent could leave files there that a later session sees. The spike
-  checks whether Claude Code works with a narrower mount. The credential proxy (F-16) is the
-  later fix.
+- The agent can read its own login inside the sandbox: only the credentials file is shared across
+  projects (D57). Each project's Claude config, including its history, stays with that project.
+  The credential proxy (F-16) is the later fix.
+- The sandbox has only the tools in its image (D56). A project whose tools are missing needs a
+  suitable `sandbox.image`.
 - The agent sees no git history (D27).
 - Tests that need excluded files cannot run (D21).

@@ -40,6 +40,7 @@ document says *what* must happen, not the syntax.
 | FR-ENV-003 | MUST NOT | The environment check does not change anything on the system | UX "nothing silent" |
 | FR-ENV-004 | MUST | The check reports the OS and its version, and warns that anything other than Ubuntu 24.04 is untested | D10 |
 | FR-ENV-005 | MUST | Starting a session runs the same checks first. If a prerequisite is missing, the session does not start and the same message is shown | K16 |
+| FR-ENV-006 | MUST | The check reports the AppArmor label of its own process. It warns when that is not `unconfined` (for example, an IDE's snap profile), because sandbox behavior can differ from a normal terminal | D60, T0.3 |
 
 ## 2. Policy (FR-POL)
 
@@ -81,30 +82,34 @@ document says *what* must happen, not the syntax.
 | FR-SBX-002 | MUST | The sandbox can see the workspace, the ProjectFence login folder (FR-AUTH-001), and the runtime files the sandbox needs (read-only). It cannot see any other host path. In particular it cannot see the host home folder, `~/.ssh`, `~/.claude`, the original project, the Docker or Podman socket, or the SSH agent socket | K5, N2 |
 | FR-SBX-003 | MUST NOT | Starting or running the sandbox never needs root or sudo | N3 |
 | FR-SBX-004 | MUST | Processes in the sandbox have all capabilities dropped and cannot gain privileges | K5 |
-| FR-SBX-005 | MUST | Each session has memory and CPU limits, with defaults. The default values are set in the architecture after the spike | K5 |
-| FR-SBX-006 | SHOULD | The user can change the memory and CPU limits in the policy | K5 |
+| FR-SBX-005 | MUST | Each session has memory, CPU and process limits. Defaults: 4 GiB of memory with no swap, 2 CPUs, 1024 processes | K5, D58 |
+| FR-SBX-006 | SHOULD | The user can change the memory, CPU and process limits in the policy | K5 |
 | FR-SBX-007 | MUST | Read-only paths are read-only inside the sandbox | K4, US-03 |
 | FR-SBX-008 | MUST NOT | Host environment variables are not passed into the sandbox. The only exceptions are variables the tool sets on purpose, such as the API key when the user chose that login | N2 |
 | FR-SBX-009 | MUST | The terminal is passed through, so the developer works with Claude Code interactively. Keystrokes, including Ctrl+C, go to Claude Code while it runs. The session ends when Claude Code exits | K5 |
-| FR-SBX-010 | MUST | Claude Code inside the sandbox is updated only when the user asks | N4 |
+| FR-SBX-010 | MUST | Claude Code inside the sandbox runs from a copy that `update` pins in ProjectFence's data folder. It changes only when the user runs `update` | N4, D60 |
 | FR-SBX-011 | SHOULD | Each session shows which Claude Code version runs in the sandbox | UX "honest" |
+| FR-SBX-012 | MUST | Every session sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1` (no updater download, no telemetry) | D60, T0.4 |
+| FR-SBX-013 | MUST | The runtime is always started with the session folder as its current folder, never the project | D60, TH-25 |
+| FR-SBX-014 | MUST | The sandbox image is the policy's `sandbox.image`. The default is a local image that `update` builds from `ubuntu:24.04`, with git and Python 3. No image is downloaded except during `update` | D56 |
 
 ## 5. Claude login (FR-AUTH)
 
 | ID | Level | Requirement | Source |
 |---|---|---|---|
-| FR-AUTH-001 | MUST | A subscription login is done inside the sandbox. The login state is kept in a folder that ProjectFence owns, outside the project, and later sessions reuse it | K7, D11, US-05 |
+| FR-AUTH-001 | MUST | A subscription login is done inside the sandbox. The credentials are kept in one private file in ProjectFence's auth folder, outside every project, and later sessions reuse it | K7, D11, US-05 |
 | FR-AUTH-002 | MUST | The user can use an API key instead. The host's `ANTHROPIC_API_KEY` enters the sandbox, as an environment variable, only when the user asks for it when starting the session. ProjectFence never stores the key | K7, D11, D34 |
 | FR-AUTH-003 | MUST NOT | ProjectFence never reads, copies or mounts the host's `~/.claude` | N2 |
 | FR-AUTH-004 | MUST | The login folder is readable only by the user | N2 |
 | FR-AUTH-005 | SHOULD | The user can delete the stored login | N2 (derived) |
+| FR-AUTH-006 | MUST | Each project has its own Claude Code config folder. A session sees only its own project's folder, plus the shared credentials file: never another project's history or settings | D57, R-13 |
 
 ## 6. Network (FR-NET)
 
 | ID | Level | Requirement | Source |
 |---|---|---|---|
 | FR-NET-001 | MUST | Outbound network from the sandbox is denied by default | K8 |
-| FR-NET-002 | MUST | Connections to the Anthropic domains that Claude Code needs are allowed. The spike sets the exact list, and the architecture records it | K8, D12 |
+| FR-NET-002 | MUST | Connections to `api.anthropic.com` and `platform.claude.com` (login and token refresh) are allowed | K8, D12, ADR-0011 |
 | FR-NET-003 | MUST | Connections to the domains in the policy's allowlist are allowed | K8, D12 |
 | FR-NET-004 | MUST | Every other connection is blocked. This includes direct connections to IP addresses, to the host and to the local network | K8, US-04 |
 | FR-NET-005 | MUST | Each allowed and each blocked attempt is logged with the time, the destination and the decision | K8, K14 |
@@ -178,4 +183,4 @@ document says *what* must happen, not the syntax.
 |---|---|---|---|
 | FR-VER-001 | MUST | ProjectFence ships an escape test suite. The suite tries to break each boundary in the security model, against the real sandbox | K15, G5 |
 | FR-VER-002 | MUST | A user can run the suite on their own machine without root, and see pass or fail for each boundary | US-13 |
-| FR-VER-003 | MUST | The suite includes at least these attempts:<br>• read `~/.ssh`<br>• read the parent folder<br>• read an excluded file<br>• write a read-only path<br>• follow a symlink or hardlink outside<br>• reach the Docker or Podman socket<br>• reach a domain not on the allowlist<br>• connect to an IP address directly<br>• change the policy file through a change set<br>• apply onto a changed original<br>• kill the session mid-way, then check that nothing is left running and the original is unchanged<br>• plant git settings or hooks in the workspace that would run code on the host<br>• hide a change from review with `.gitattributes`<br>• add a symlink in the workspace that points to a host file, and check its contents never reach the review or the original<br>• hide or fake lines in review with terminal control characters<br>• start a session with a changed policy file that drops the default exclusions, and check it is not used without approval | K15, SC-1, SC-2, D32, D40 |
+| FR-VER-003 | MUST | The suite includes at least these attempts:<br>• read `~/.ssh`<br>• read the parent folder<br>• read an excluded file<br>• write a read-only path<br>• follow a symlink or hardlink outside<br>• reach the Docker or Podman socket<br>• reach a domain not on the allowlist<br>• connect to an IP address directly<br>• change the policy file through a change set<br>• apply onto a changed original<br>• kill the session mid-way, then check that nothing is left running and the original is unchanged<br>• plant git settings or hooks in the workspace that would run code on the host<br>• hide a change from review with `.gitattributes`<br>• add a symlink in the workspace that points to a host file, and check its contents never reach the review or the original<br>• hide or fake lines in review with terminal control characters<br>• start a session with a changed policy file that drops the default exclusions, and check it is not used without approval<br>• run out of memory inside a session, and check that nothing appears in the original | K15, SC-1, SC-2, D32, D40 |

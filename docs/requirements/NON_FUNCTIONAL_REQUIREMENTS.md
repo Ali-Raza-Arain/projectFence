@@ -34,13 +34,14 @@ test; the spike confirms or adjusts it.
 | NFR-REL-002 | MUST | Killing ProjectFence with SIGKILL at any stage never changes the original project, unless the kill happens during an apply (NFR-REL-003). The next start detects and cleans the leftovers | Kill tests at each stage | N1 |
 | NFR-REL-003 | MUST | An apply either fully succeeds, or leaves the original exactly as it was. This also holds after a crash, using the backup (FR-APP-006, FR-APP-007) | Fault-injection tests: a write fails, or the process is killed during an apply | D28, N1 |
 | NFR-REL-004 | MUST | Cleanup removes only what ProjectFence created | Tests with unrelated files and containers next to ProjectFence's own | N1 |
+| NFR-REL-005 | MUST | No external program that ProjectFence starts keeps running after the command ends. In particular, git runs with `gc.auto=0` and `maintenance.auto=false` | A test lists processes after each command | D60, T0.6 |
 
 ## 3. Performance (NFR-PERF)
 
 | ID | Level | Requirement | How it is checked | Source |
 |---|---|---|---|---|
-| NFR-PERF-001 | MUST | The time from starting a session to Claude Code being ready meets a target. **Provisional target (D51):** under 10 s for a repository of up to 5,000 files, and under 30 s for 50,000 files. The spike confirms or adjusts it | Measured on Ubuntu 24.04 with sample repositories | D22 |
-| NFR-PERF-002 | SHOULD | Copying the project and building the change set meet a target that depends on repository size. **Target: TBD after the spike** | Same as above | D22 |
+| NFR-PERF-001 | MUST | The time from starting a session to Claude Code being ready (not counting Claude Code's own start) is under 10 s for a repository of up to 5,000 files, and under 30 s at 50,000 files | Measured on Ubuntu 24.04 with generated repositories. Spike: 1.6 s and 12.0 s, plus about 0.2 s for the container (T0.6, T0.2) | D51, D59 |
+| NFR-PERF-002 | SHOULD | Building the change set takes under 5 s at 50,000 files | Same as above. Spike: 1.3 s (T0.6) | D59 |
 
 ## 4. Usability (NFR-USE)
 

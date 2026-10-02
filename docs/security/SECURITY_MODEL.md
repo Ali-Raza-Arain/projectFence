@@ -69,6 +69,7 @@ names the escape test (FR-VER-003) or other test that proves it.
 | TH-22 | A crash during apply leaves a half-changed original | A1 | Backup and journal, restore on failure or on the next run | FR-APP-006, FR-APP-007, NFR-REL-003 | Fault injection during apply |
 | TH-23 | A hostile policy in a cloned repository drops exclusions or allows bad domains | A4 | A new or changed policy is used only after the user approves it | FR-POL-011 | Changed policy without approval |
 | TH-24 | Other local users read workspaces, backups or logs | — | Private modes (0700 and 0600) | NFR-SEC-006 | Mode checks |
+| TH-25 | The runtime writes into the original project: an OOM-killed container makes conmon drop an `oom` file into its current folder | A1, A3 | The runtime always starts with the session folder as its current folder | FR-SBX-013 | Run out of memory inside a session |
 
 ## 4. What is not protected (residual risks)
 
@@ -78,8 +79,8 @@ The docs and the README must state these plainly (NFR-SEC-007, NFR-DOC-002).
    backend is a Could feature (F-22).
 2. **Code sent to the Anthropic API.** The agent sends project content to the model by design.
 3. **The agent can read its own login.** If Claude Code is compromised inside the sandbox, the
-   login can be sent through the allowed Anthropic domain. Every session also shares the login
-   folder. The credential proxy (F-16) is the planned fix.
+   login can be sent through an allowed Anthropic domain. Only the credentials file is shared
+   across projects (D57). The credential proxy (F-16) is the planned fix.
 4. **Approved hostile code.** If the developer approves a change set that contains malicious
    code, ProjectFence applies it. Highlights help, but review is the control (TH-13).
 5. **Allowed domains are exfiltration paths.** Every domain the user allows can receive data.
@@ -92,6 +93,8 @@ The docs and the README must state these plainly (NFR-SEC-007, NFR-DOC-002).
    secret in any other file is copied into the workspace. Examples: `credentials.json`, an SSH
    key with an unusual name, a key written into source code. A policy with its own `exclude`
    list replaces the defaults (D37). `check` lists exactly what is excluded (FR-POL-007).
+9. **The sandbox image is trusted.** ProjectFence runs whatever image `sandbox.image` names. A
+   hostile image can do anything the sandbox allows, but cannot cross its boundaries.
 
 ## 5. Security rules for contributors
 

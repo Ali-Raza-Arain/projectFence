@@ -44,6 +44,10 @@ network:
 limits:                     # optional (FR-SBX-006)
   memory_mib: 4096
   cpus: 2
+  pids: 1024
+
+sandbox:                    # optional (FR-SBX-014)
+  image: "docker.io/library/python:3.12"   # the default is ProjectFence's local image
 ```
 
 | Key | Type | Required | Default |
@@ -53,8 +57,10 @@ limits:                     # optional (FR-SBX-006)
 | `read_only` | list of patterns | no | `[]` |
 | `include` | list of patterns | no | `[]` |
 | `network.allow` | list of domain names | no | `[]` |
-| `limits.memory_mib` | integer ≥ 512 | no | set after the spike (FR-SBX-005) |
-| `limits.cpus` | number > 0, at most the host's CPU count | no | set after the spike |
+| `limits.memory_mib` | integer ≥ 512 | no | 4096 (D58) |
+| `limits.cpus` | number > 0, at most the host's CPU count | no | 2 (D58) |
+| `limits.pids` | integer ≥ 64 | no | 1024 (D58) |
+| `sandbox.image` | an OCI image reference | no | ProjectFence's local default image, built by `update` (D56). Another image must already be present locally: `run` never downloads one (FR-SBX-014) |
 
 - **Unknown keys are errors**, not warnings (FR-POL-005). There is no `writable` key (D26).
 - **The Anthropic API is always allowed** and is not listed (FR-NET-002).
