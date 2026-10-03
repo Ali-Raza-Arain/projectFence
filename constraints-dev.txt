@@ -1,0 +1,19 @@
+# Pinned development environment (CODING_STANDARDS § 6, ADR-0012).
+# Generated 2026-11-12 with: .venv/bin/python -m pip freeze --exclude-editable | sort
+# Used by: make install (pip install -c constraints-dev.txt -e '.[dev]')
+ast_serialize==0.13.1
+coverage==7.17.2
+iniconfig==2.3.1
+librt==0.16.0
+mypy==2.4.1
+mypy_extensions==1.2.0
+packaging==26.3
+pathspec==1.1.1
+pluggy==1.7.0
+Pygments==2.21.0
+pytest==9.2.0
+pytest-cov==7.1.0
+PyYAML==6.0.3
+ruff==0.17.4
+types-PyYAML==6.0.12.20261111
+typing_extensions==4.16.0

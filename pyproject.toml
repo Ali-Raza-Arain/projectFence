@@ -1,0 +1,69 @@
+[build-system]
+requires = ["hatchling>=1.27"]  # the PEP 639 license fields need 1.27+
+build-backend = "hatchling.build"
+
+[project]
+name = "projectfence"
+version = "0.1.0.dev0"
+description = "Run Claude Code on a protected copy of your project (in development; not usable yet)."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Environment :: Console",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
+# Runtime dependencies need an ADR (CODING_STANDARDS § 6). PyYAML: ADR-0007.
+dependencies = ["PyYAML>=6.0"]
+
+[project.optional-dependencies]
+# Development tools are pinned in constraints-dev.txt (CODING_STANDARDS § 6, ADR-0012).
+dev = ["pytest", "pytest-cov", "ruff", "mypy", "types-PyYAML"]
+
+[project.scripts]
+projectfence = "projectfence.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/projectfence"]
+
+[tool.hatch.build.targets.sdist]
+# An explicit list, so only these files end up in the sdist.
+include = ["src/projectfence", "tests", "LICENSE", "README.md", "pyproject.toml"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["spikes"]  # throwaway spike code is not product code
+
+[tool.ruff.lint]
+# S = security checks (bandit rules). S602/S604/S605 catch shell use (golden rule 5).
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+# S603/S607 catch most subprocess calls (not a literal-string list with an absolute path). They
+# stay on for src/; system/run.py gets its own ignore in T1.5. The full guard is T1.5's build check.
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "S607"]  # assert is how pytest checks; tests may run programs
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = ["-ra", "--strict-markers"]
+markers = [
+    "sandbox: needs the real Podman runtime; runs only with PROJECTFENCE_SANDBOX_TESTS=1",
+    "escape: escape suite, needs the real runtime; runs only with PROJECTFENCE_SANDBOX_TESTS=1",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["projectfence"]
