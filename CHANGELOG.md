@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A CI workflow (T1.2) that runs `make check` on Ubuntu 24.04 with Python 3.12 for every push
+  and pull request. Actions are pinned to commit SHAs, and it has read-only permissions.
 - The package skeleton (T1.1). `projectfence --version` and `python -m projectfence --version`
   work. There are no commands yet.
 - Development tooling: `make check` runs the ruff format and lint checks (including security
