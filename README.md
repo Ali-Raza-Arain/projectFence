@@ -1,7 +1,8 @@
 # ProjectFence
 
-> **Status: planning. There is no code yet, and nothing here can be installed or run.**
-> This repository currently holds only the design documents.
+> **Status: early development. Nothing useful can be run yet.** The package installs and
+> `projectfence --version` works; no command exists so far. The design documents describe what
+> is planned.
 
 ProjectFence is a planned local command-line tool for Linux. It will run Claude
 Code on a protected copy of your project:
@@ -38,4 +39,4 @@ for 0.1.0.
 
 ## License
 
-Apache-2.0 (D15). The license file is added with the first code (T1.1).
+Apache-2.0. See [LICENSE](LICENSE).

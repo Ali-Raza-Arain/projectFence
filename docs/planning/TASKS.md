@@ -144,7 +144,11 @@ captured outputs; the results went into the ADRs and specs.
 
 ## M1 — Foundation
 
-### [ ] T1.1 Repository skeleton and tooling
+### [x] T1.1 Repository skeleton and tooling
+- Done 2026-11-12:
+  - `pyproject.toml` (hatchling, PyYAML), pinned dev tools, `Makefile`, LICENSE;
+  - `projectfence --version`;
+  - 15 tests; `make check` green.
 - **Depends:** T0.8 · **Covers:** NFR-MNT-002, NFR-MNT-003
 - **Files:**
   - `pyproject.toml`, `Makefile`, `constraints-dev.txt`;
@@ -200,7 +204,10 @@ captured outputs; the results went into the ADRs and specs.
     a minimal environment.
   - The git wrapper disables system and global config, hooks, fsmonitor, the pager, external diff
     and text conversion. It passes file names after `--` or NUL-separated.
-  - Add a check that fails the build if a shell call pattern appears in `src/`.
+  - Add a check that fails the build if a shell call pattern appears in `src/`, or if
+    `subprocess`, `os.exec*`, `os.spawn*`, `os.system` or `os.popen` is used anywhere outside
+    `system/run.py`. ruff's S603/S607 miss a literal-string list with an absolute path
+    (found in the T1.1 review).
 - **Acceptance:**
   - Tests with names that contain spaces, newlines, `;`, `$()` and a leading `-` show no
     injection.
@@ -506,6 +513,8 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
   - Report Podman, subordinate IDs, delegated cgroup controllers, the image and the pinned
     binary.
   - Report the AppArmor label of the `check` process, and warn when it is not `unconfined`.
+  - Add the second half of the test gate (TESTING_STRATEGY § 2): `sandbox` and `escape` tests
+    run only when they are opted in **and** the runtime check passes (`tests/support/markers.py`).
 - **Acceptance:** golden output for each state, using fakes.
 
 ### [ ] T4.8 🧪 Sandbox and escape tests

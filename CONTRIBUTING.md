@@ -3,21 +3,19 @@
 Thank you for helping. ProjectFence is a security tool. A boundary that holds matters more than
 any feature, and honesty about what is not protected matters more than polish.
 
-> **Status:** planning only. There is no code yet. The setup below becomes valid with task T1.1.
+> **Status:** early development. The setup below works since T1.1; there are no commands yet.
 
-## Development setup (from T1.1)
+## Development setup
 
 ```bash
 git clone <repository URL>
 cd projectfence
-python3 -m venv .venv && . .venv/bin/activate
-pip install -U pip
-pip install -e '.[dev]'
+make install     # creates .venv and installs the pinned dev tools from constraints-dev.txt
 make check
 ```
 
 Requirements: Ubuntu 24.04 (x86_64), Python 3.12 or newer, git. Sandbox and escape tests also need
-the runtime chosen in ADR-0010.
+Podman, the runtime chosen in ADR-0010.
 
 ## Workflow
 
