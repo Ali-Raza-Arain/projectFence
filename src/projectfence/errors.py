@@ -1,0 +1,90 @@
+"""Error categories and exit codes (ARCHITECTURE § 10, CLI_SPEC § 2).
+
+Every error a user can see carries what happened (``message``) and what to do next (``fix``)
+(NFR-USE-001). Only ``cli`` turns an error into terminal output and an exit code.
+"""
+
+import enum
+import signal
+
+
+class ExitCode(enum.IntEnum):
+    """Process exit codes (CLI_SPEC § 2). Ending by signal n is ``128 + n``."""
+
+    OK = 0
+    INTERNAL = 1
+    USAGE = 2
+    POLICY = 3
+    PROJECT = 4
+    ENVIRONMENT = 5
+    SANDBOX = 6
+    REFUSED = 7
+    CLEANUP = 8
+
+
+def signal_exit_code(signum: int) -> int:
+    """Exit code for a process ended by signal ``signum`` (129 SIGHUP, 130 SIGINT, 143 SIGTERM)."""
+    return 128 + signum
+
+
+class Category(enum.Enum):
+    """The error categories of ARCHITECTURE § 10."""
+
+    USAGE = "usage"
+    POLICY = "policy"
+    PROJECT = "project"
+    ENVIRONMENT = "environment"
+    REFUSED = "refused"
+    SANDBOX = "sandbox"
+    CLEANUP = "cleanup"
+    INTERRUPTED = "interrupted"
+    INTERNAL = "internal"
+
+
+_EXIT_CODES: dict[Category, ExitCode] = {
+    Category.USAGE: ExitCode.USAGE,
+    Category.POLICY: ExitCode.POLICY,
+    Category.PROJECT: ExitCode.PROJECT,
+    Category.ENVIRONMENT: ExitCode.ENVIRONMENT,
+    Category.REFUSED: ExitCode.REFUSED,
+    Category.SANDBOX: ExitCode.SANDBOX,
+    Category.CLEANUP: ExitCode.CLEANUP,
+    Category.INTERNAL: ExitCode.INTERNAL,
+    # INTERRUPTED has no fixed code: it is 128 + the signal number (see Interrupted).
+}
+
+
+class ProjectFenceError(Exception):
+    """An error the user can act on. ``message`` says what happened, ``fix`` what to do next."""
+
+    def __init__(self, message: str, fix: str, category: Category) -> None:
+        if not message.strip() or not fix.strip():
+            raise ValueError("a ProjectFenceError needs both a message and a fix (NFR-USE-001)")
+        if category is Category.INTERRUPTED and not isinstance(self, Interrupted):
+            raise ValueError("use Interrupted(signum) for the interrupted category")
+        super().__init__(message)
+        self.message = message
+        self.fix = fix
+        self.category = category
+
+    @property
+    def exit_code(self) -> int:
+        """The exit code for this error (CLI_SPEC § 2)."""
+        return _EXIT_CODES[self.category]
+
+
+class Interrupted(ProjectFenceError):
+    """The command was ended by a signal: SIGINT, SIGTERM or SIGHUP (exit 128 + n)."""
+
+    def __init__(self, signum: int) -> None:
+        name = signal.Signals(signum).name
+        super().__init__(
+            message=f"interrupted by {name}",
+            fix="run the command again when you are ready",
+            category=Category.INTERRUPTED,
+        )
+        self.signum = signum
+
+    @property
+    def exit_code(self) -> int:
+        return signal_exit_code(self.signum)
