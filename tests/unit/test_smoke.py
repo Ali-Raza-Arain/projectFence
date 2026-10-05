@@ -7,7 +7,8 @@ from importlib.metadata import entry_points, version
 import pytest
 
 import projectfence
-from projectfence.cli import EXIT_OK, EXIT_USAGE, main
+from projectfence.cli import main
+from projectfence.errors import ExitCode
 
 EXPECTED = f"projectfence {version('projectfence')}"
 
@@ -19,7 +20,7 @@ def test_version_comes_from_package_metadata() -> None:
 
 def test_version_option(capsys: pytest.CaptureFixture[str]) -> None:
     # Covers: CLI_SPEC § 1 (--version)
-    assert main(["--version"]) == EXIT_OK
+    assert main(["--version"]) == ExitCode.OK
     assert capsys.readouterr().out.strip() == EXPECTED
 
 
@@ -32,7 +33,7 @@ def test_python_dash_m_gives_the_same_version() -> None:
         timeout=30,
         check=False,
     )
-    assert result.returncode == EXIT_OK
+    assert result.returncode == ExitCode.OK
     assert result.stdout.strip() == EXPECTED
 
 
@@ -46,21 +47,21 @@ def test_help_exits_zero_and_admits_nothing_is_implemented(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # Covers: CLI_SPEC § 1, NFR-DOC-001
-    assert main(["--help"]) == EXIT_OK
+    assert main(["--help"]) == ExitCode.OK
     help_text = " ".join(capsys.readouterr().out.split())  # argparse wraps long lines
     assert "no commands are implemented yet" in help_text
 
 
-def test_bare_command_is_a_usage_error_with_help_on_stderr(
+def test_bare_command_is_a_usage_error_on_stderr(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # Covers: CLI_SPEC § 2 (exit 2)
-    assert main([]) == EXIT_USAGE
+    # Covers: CLI_SPEC § 2 (exit 2). The two-line format is tested in test_errors.py.
+    assert main([]) == ExitCode.USAGE
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert "usage: projectfence" in captured.err
+    assert captured.err.startswith("error: no command given")
 
 
 def test_unknown_option_is_a_usage_error() -> None:
     # Covers: CLI_SPEC § 2 (exit 2)
-    assert main(["--no-such-option"]) == EXIT_USAGE
+    assert main(["--no-such-option"]) == ExitCode.USAGE
