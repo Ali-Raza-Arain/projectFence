@@ -149,7 +149,7 @@ code.
 | `apply.restored` | `files`, `cause` |
 | `discard.done` | none |
 | `cleanup.failed` | `resource`, `error` |
-| `internal.error` | `error`, `traceback` (the traceback is from ProjectFence's own code, so it holds no workspace contents) |
+| `internal.error` | `error_type`, `locations` (code locations only). Never the exception message, which can hold workspace text or secrets (T1.3) |
 
 New events may be added. Existing fields keep their meaning. Readers must ignore fields they do
 not know.

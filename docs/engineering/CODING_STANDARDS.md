@@ -17,6 +17,7 @@ Sources: ADR-0002, ADR-0012, [architecture](../architecture/ARCHITECTURE.md), de
 | Types | `mypy --strict` on `src/`. No `Any` in a public signature without a comment explaining why | D42 |
 | Tests | pytest (see [TESTING_STRATEGY.md](TESTING_STRATEGY.md)) | D42 |
 | One check command | `make check` runs format check, lint, types and the unit and integration tests | — |
+| Running the tool in docs | Only the `projectfence` command. Never `python -m projectfence`, which imports from the current folder first; if needed, `python -P -m` | D63 |
 
 ## 2. Structure
 
@@ -34,7 +35,8 @@ Sources: ADR-0002, ADR-0012, [architecture](../architecture/ARCHITECTURE.md), de
   architecture § 10. `cli` turns an error into the two-line message and the exit code
   (CLI_SPEC § 2).
 - Never use a bare `except:`. Never swallow an error silently.
-- An unexpected exception becomes exit 1: one line on the terminal, and the traceback in the log.
+- An unexpected exception becomes exit 1: the two lines on the terminal, naming a private crash
+  log. The crash log holds the exception types and code locations, never the messages.
 - Cleanup errors are collected and reported, never dropped (exit 8).
 
 ## 4. Security rules in code
@@ -48,10 +50,10 @@ rejected.
 | **Hardened git** (architecture § 9) | Call git only through the `system` git wrapper, which disables system and global config, hooks, fsmonitor, pagers, external diff and text conversion |
 | **Workspace is untrusted** (NFR-SEC-008) | Read workspace paths with `lstat`, `O_NOFOLLOW` and `os.scandir` without following links. Handle only regular files, folders and symlinks. Never run anything from the workspace. Never use its `.git` |
 | **Path containment** (NFR-SEC-005) | Before reading or writing on the host, resolve the path and check it with the single helper `system.paths.inside(root, path)`. No other code checks containment its own way |
-| **Private files** (NFR-SEC-006) | Create files and folders through `system.files` helpers with mode 0600 or 0700. Never rely on the umask |
+| **Private files** (NFR-SEC-006) | Create files and folders through `system.files` helpers with mode 0600 or 0700. Never rely on the umask. Walk folders with file descriptors (`O_DIRECTORY` and `O_NOFOLLOW`, `dir_fd=`), refuse symlinks and folders owned by someone else, and set modes with `fchmod` (T1.3 review) |
 | **Atomic records** | Write session records, journals and approvals to a temporary file, then rename it |
 | **Escape output** (FR-REV-007) | Every string that came from a workspace passes through `system.text.escape_untrusted()` before printing |
-| **No secrets in logs** (FR-AUD-003) | Audit events take explicit fields. Never log a whole environment, file contents, or exception text that might contain them |
+| **No secrets in logs** (FR-AUD-003) | Audit events take explicit fields. Never log a whole environment, file contents, or exception text that might contain them. Crash logs hold exception types and code locations only |
 | **Fail closed** (NFR-SEC-003) | If any boundary setup step fails, raise, and do not start the sandbox. Never fall back to a weaker mode silently |
 | **Runtime current folder** (FR-SBX-013) | Start `podman` with the session folder as the current folder, never the project |
 | **No background git** (NFR-REL-005) | Every git call sets `gc.auto=0` and `maintenance.auto=false` |

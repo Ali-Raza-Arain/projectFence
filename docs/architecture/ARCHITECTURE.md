@@ -109,6 +109,7 @@ Dependencies point downward only:
 | Per-project lock | `$XDG_DATA_HOME/projectfence/locks/<project-id>` | 0600 | Never |
 | Policy approvals | `$XDG_DATA_HOME/projectfence/approvals/<project-id>`: the SHA-256 of the last approved policy file (FR-POL-011) | 0600 | Never |
 | Audit logs | `$XDG_STATE_HOME/projectfence/logs/<session-id>.jsonl` (default `~/.local/state/...`) | 0600 | Never |
+| Crash logs | `$XDG_STATE_HOME/projectfence/crash/<UTC time>-<pid>.log`: the exception types and code locations of an internal error (exit 1), never the messages (D62). The folders must be real and user-owned; never a relative path | 0600 in a 0700 folder | Never |
 
 - `<project-id>` is derived from the real path of the repository root. Moving the project folder
   makes its old sessions show as belonging to a missing project. They can still be discarded.
@@ -302,8 +303,9 @@ Each error belongs to one category. It carries a message and a next step for the
 | Environment | A missing prerequisite (envcheck) |
 | Refused | Apply refused: stale, forbidden path, outside symlink. Session refused: project locked |
 | Sandbox | The runtime failed to start or stopped unexpectedly |
+| Cleanup | The main action finished, but removing something failed (exit 8). What is left is named |
 | Interrupted | SIGINT, SIGTERM or SIGHUP during setup or apply |
-| Internal | A bug. The traceback goes to the log, not the terminal |
+| Internal | A bug. Exception types and code locations go to a private crash log (§ 4.1). Messages go nowhere, because they can hold workspace text or secrets |
 
 **Cleanup failures** are always reported, never hidden. They are logged, and the session is
 left in a state the next run can repair.

@@ -37,7 +37,10 @@ error: <what happened>
 Warnings start with `warning:`.
 
 **Untrusted text.** File names and contents that come from a workspace are printed with
-terminal control characters escaped (FR-REV-007).
+terminal control characters escaped (FR-REV-007). The `error:` and `fix:` lines escape control
+characters, format characters such as bidi overrides, and line separators, so each message
+stays exactly two lines. A backslash is escaped as well, so an escaped character can never be
+confused with literal text.
 
 **Confirmations.**
 - A confirmation is read from the terminal and needs `y` or `yes`. The default is "no".
@@ -63,7 +66,7 @@ terminal control characters escaped (FR-REV-007).
 | Code | Name | When |
 |---|---|---|
 | 0 | OK | The command did what was asked. A session that ended normally, or a confirmation the user declined, also returns 0 |
-| 1 | INTERNAL | A bug. A short message goes to stderr, and the traceback goes to the log |
+| 1 | INTERNAL | A bug. Two lines go to stderr, naming the private crash log (`$XDG_STATE_HOME/projectfence/crash/`, architecture § 4.1). The log holds the exception types and code locations, never the messages. If the log cannot be written, the `fix:` line says so instead |
 | 2 | USAGE | Unknown command or option, a bad argument, or a confirmation needed without a terminal |
 | 3 | POLICY | The policy file is invalid (FR-POL-005) |
 | 4 | PROJECT | Not inside a git repository, no such session, or the session's project is missing |

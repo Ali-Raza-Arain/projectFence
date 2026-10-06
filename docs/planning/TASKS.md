@@ -163,25 +163,35 @@ captured outputs; the results went into the ADRs and specs.
   - Add `make check`.
 - **Acceptance:**
   - `pip install -e '.[dev]'` works and `make check` passes.
-  - `projectfence --version` and `python -m projectfence --version` print the version.
+  - `projectfence --version` prints the version. (The test also checks the module run, but the
+    docs recommend only the `projectfence` command, D63.)
 
-### [ ] T1.2 👤 CI workflow
+### [x] T1.2 👤 CI workflow
+- Done 2026-11-12: the first run on GitHub was green, as the owner confirmed.
 - **Depends:** T1.1 · **Covers:** NFR-MNT-002
 - **Files:** `.github/workflows/ci.yml`
 - **Do:** on push and pull request, run `make check` on `ubuntu-24.04` with Python 3.12, with no
   runtime and no secrets.
 - **Acceptance:** green on the first push. The owner pushes.
 
-### [ ] T1.3 Error categories with a fix line
+### [x] T1.3 Error categories with a fix line
+- Done 2026-11-12:
+  - `errors.py` with nine categories (Cleanup added to architecture § 10 for exit 8);
+  - every failure is two lines on stderr;
+  - a private crash log for bugs;
+  - 47 tests; each of the 12 safety controls is shown to fail its test when removed (a mutation
+    run).
 - **Depends:** T1.1 · **Covers:** NFR-USE-001; CLI_SPEC § 2; architecture § 10
 - **Files:** `src/projectfence/errors.py`, `src/projectfence/cli/`, tests
 - **Do:**
-  - Model the eight categories of architecture § 10. Every error carries what happened and what
-    the user should do next: `ProjectFenceError(message, fix, category)`.
+  - Model the categories of architecture § 10 (nine, since T1.3 added Cleanup for exit 8).
+    Every error carries what happened and what the user should do next:
+    `ProjectFenceError(message, fix, category)`.
   - In `cli.main(argv) -> int`, map each category, a cleanup failure and each signal to its
     CLI_SPEC § 2 code.
-  - A bug prints one line that points to the log. The details go only to the log, so nothing
-    from a workspace or the environment is echoed to the terminal.
+  - A bug prints the two lines, naming a private crash log. The crash log holds only exception
+    types and code locations, never messages (owner decision 2026-11-12). Nothing from a
+    workspace or the environment is echoed.
 - **Acceptance:** for every row of CLI_SPEC § 2, a test triggers it, checks the code, and checks
   that stderr holds exactly an `error:` line and a `fix:` line.
 
@@ -229,14 +239,22 @@ captured outputs; the results went into the ADRs and specs.
 
 ### [ ] T1.7 XDG locations, resource tracker and signals
 - **Depends:** T1.6 · **Covers:** NFR-REL-001 (part), FR-SES-003 (part), NFR-REL-004
-- **Files:** `src/projectfence/system/{xdg,tracker,signals}.py`, tests
+- **Files:** `src/projectfence/system/{xdg,tracker,signals}.py`, `src/projectfence/cli/crash.py`
+  (moved onto the helpers), tests
 - **Do:**
   - Resolve the data and state folders.
   - Build a tracker that registers each resource before it is created and tears down in reverse
     order. It can run twice safely, and collects errors.
-  - Make SIGINT, SIGTERM and SIGHUP trigger teardown.
-- **Acceptance:** subprocess tests send each signal and check the teardown order and the exit
-  code. A failing teardown step is reported, not swallowed.
+  - Make SIGINT, SIGTERM and SIGHUP trigger teardown, then raise `Interrupted(signum)`, so the
+    command ends with the two lines and 128 + n (T1.3).
+  - When cleanup fails after another error, report both, and return the first code (CLI_SPEC
+    § 2).
+  - Move `cli/crash.py`'s state-folder and private-file code onto these helpers and T1.6's
+    `system.files` (a temporary exception since T1.3).
+- **Acceptance:**
+  - subprocess tests send each signal and check the teardown order and the exit code (with the
+    two lines on stderr);
+  - a failing teardown step is reported, not swallowed.
 
 ### [ ] T1.8 Audit logger
 - **Depends:** T1.6, T1.7 · **Covers:** FR-AUD-002, FR-AUD-003, FR-AUD-005

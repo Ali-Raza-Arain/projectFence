@@ -7,10 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Error reporting (T1.3):
+  - every error the program reports prints two lines on stderr (`error:` and `fix:`) and exits
+    with the codes of CLI_SPEC § 2; usage errors use the same format;
+  - Ctrl+C gives 130; SIGTERM and SIGHUP handling arrives with T1.7;
+  - an internal error writes its exception types and code locations, never the messages, to a
+    private crash log under `$XDG_STATE_HOME/projectfence/crash/`. The log's folders must be
+    real, user-owned folders, and are forced to 0700. Paths under the home folder are shown as
+    `~`.
 - A CI workflow (T1.2) that runs `make check` on Ubuntu 24.04 with Python 3.12 for every push
   and pull request. Actions are pinned to commit SHAs, and it has read-only permissions.
-- The package skeleton (T1.1). `projectfence --version` and `python -m projectfence --version`
-  work. There are no commands yet.
+- The package skeleton (T1.1). `projectfence --version` works. There are no commands yet.
 - Development tooling: `make check` runs the ruff format and lint checks (including security
   rules), `mypy --strict` and pytest. The development tools are pinned in `constraints-dev.txt`.
 - The planning and documentation pack: PRD, features, requirements, architecture, CLI, policy and
