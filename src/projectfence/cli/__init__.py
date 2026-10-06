@@ -1,8 +1,8 @@
 """Command-line entry point (CLI_SPEC).
 
-Commands are registered as they are implemented (T1.4 onward), so the help text never lists
-something that does not exist (NFR-DOC-001). Every failure ends as two lines on stderr, an
-``error:`` line and a ``fix:`` line, and the exit code of CLI_SPEC § 2 (T1.3).
+Commands are added to ``COMMANDS`` only once they are implemented (``registry.Command``), so the
+help text never lists something that does not exist (NFR-DOC-001). Every failure ends as two
+lines on stderr, an ``error:`` line and a ``fix:`` line, and the exit code of CLI_SPEC § 2.
 """
 
 import argparse
@@ -10,11 +10,12 @@ import contextlib
 import os
 import signal
 import sys
-import unicodedata
 from typing import NoReturn
 
 from projectfence import __version__
 from projectfence.cli.crash import describe_exception, write_crash_log
+from projectfence.cli.registry import HANDLER_KEY, Command, add_commands
+from projectfence.cli.text import one_line
 from projectfence.errors import (
     Category,
     ExitCode,
@@ -23,15 +24,14 @@ from projectfence.errors import (
     signal_exit_code,
 )
 
-DESCRIPTION = (
-    "Run Claude Code on a protected copy of your project. "
-    "In development: no commands are implemented yet."
-)
+__all__ = ["COMMANDS", "build_parser", "main", "one_line"]
+
+DESCRIPTION = "Run Claude Code on a protected copy of your project."
+NOTHING_YET = "In development: no commands are implemented yet."
 HELP_FIX = "run 'projectfence --help' to see the usage"
 
-# Characters that can hide, fake or reorder terminal output: control characters (Cc), format
-# characters such as bidi overrides (Cf), and line and paragraph separators (Zl, Zp).
-_UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+# The implemented commands, in the order --help lists them. Empty until the first one lands.
+COMMANDS: list[Command] = []
 
 
 class _Parser(argparse.ArgumentParser):
@@ -41,27 +41,14 @@ class _Parser(argparse.ArgumentParser):
         raise ProjectFenceError(message=message, fix=HELP_FIX, category=Category.USAGE)
 
 
-def build_parser() -> argparse.ArgumentParser:
-    """Return the top-level argument parser."""
-    parser = _Parser(prog="projectfence", description=DESCRIPTION)
+def build_parser(commands: list[Command] | None = None) -> argparse.ArgumentParser:
+    """Return the top-level parser, with ``commands`` (default: ``COMMANDS``) as subcommands."""
+    commands = COMMANDS if commands is None else commands
+    description = DESCRIPTION if commands else f"{DESCRIPTION} {NOTHING_YET}"
+    parser = _Parser(prog="projectfence", description=description)
     parser.add_argument("--version", action="version", version=f"projectfence {__version__}")
+    add_commands(parser, commands)
     return parser
-
-
-def one_line(text: str) -> str:
-    """Escape every character that could break the two-line message or fool the terminal.
-
-    A backslash is escaped too, so a real newline (shown as ``\\n``) and a literal backslash-n
-    (shown as ``\\\\n``) can be told apart.
-    """
-    return "".join(
-        "\\\\"
-        if ch == "\\"
-        else ch.encode("unicode_escape").decode("ascii")
-        if unicodedata.category(ch) in _UNSAFE_CATEGORIES
-        else ch
-        for ch in text
-    )
 
 
 def _report(message: str, fix: str) -> None:
@@ -73,12 +60,16 @@ def _report(message: str, fix: str) -> None:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
-    """Run the chosen command. No command exists yet (T1.4 adds the registry)."""
-    raise ProjectFenceError(
-        message="no command given",
-        fix="run 'projectfence --help' to see what is available",
-        category=Category.USAGE,
-    )
+    """Run the chosen command's handler. Without a command, it is a usage error."""
+    handler = getattr(args, HANDLER_KEY, None)
+    if handler is None:
+        raise ProjectFenceError(
+            message="no command given",
+            fix="run 'projectfence --help' to see what is available",
+            category=Category.USAGE,
+        )
+    code: int = handler(args)
+    return code
 
 
 def _run(argv: list[str]) -> int:

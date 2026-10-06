@@ -1,0 +1,64 @@
+"""Terminal rules shared by every command (CLI_SPEC § 1): color and confirmations (T1.4)."""
+
+import sys
+from collections.abc import Mapping
+from typing import TextIO
+
+from projectfence.cli.text import one_line
+from projectfence.errors import Category, ProjectFenceError
+
+YES_ANSWERS = frozenset({"y", "yes"})
+
+
+def use_color(stream: TextIO | None, environ: Mapping[str, str]) -> bool:
+    """Color only when ``stream`` is a terminal and ``NO_COLOR`` is not set (CLI_SPEC § 1)."""
+    if "NO_COLOR" in environ or stream is None:
+        return False
+    try:
+        return stream.isatty()
+    except (OSError, ValueError):  # a closed or broken stream is not a terminal
+        return False
+
+
+def confirm(
+    question: str,
+    *,
+    yes_flag: str | None = None,
+    assume_yes: bool = False,
+    stdin: TextIO | None = None,
+    stderr: TextIO | None = None,
+) -> bool:
+    """Ask ``question`` on the terminal and return True only for ``y`` or ``yes``.
+
+    - The default is no: an empty answer, end of input or anything else means no.
+    - Without a terminal on stdin, it refuses with a usage error (exit 2). The fix names
+      ``yes_flag`` when the command offers one.
+    - ``assume_yes`` is for commands that offer ``--yes`` (only ``discard`` and ``logout`` in the
+      MVP). ``apply`` must never pass it: it always asks a human (D39).
+    - The question is escaped, because it may contain names from a workspace.
+    """
+    if assume_yes:
+        return True
+    stdin = sys.stdin if stdin is None else stdin
+    stderr = sys.stderr if stderr is None else stderr
+    if stdin is None or not _is_terminal(stdin):
+        fix = "run the command in a terminal"
+        if yes_flag:
+            fix += f", or pass {yes_flag}"
+        raise ProjectFenceError(
+            "this needs a confirmation, but there is no terminal to ask",
+            fix,
+            Category.USAGE,
+        )
+    if stderr is not None:
+        stderr.write(f"{one_line(question)} [y/N] ")
+        stderr.flush()
+    answer = stdin.readline()
+    return answer.strip().lower() in YES_ANSWERS
+
+
+def _is_terminal(stream: TextIO) -> bool:
+    try:
+        return stream.isatty()
+    except (OSError, ValueError):
+        return False
