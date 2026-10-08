@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The CLI skeleton (T1.4):
+  - a command registry, so `--help` lists only implemented commands (still none);
+  - the color rule (only on a terminal, and never when `NO_COLOR` is set);
+  - a confirmation helper: only `y` or `yes`, the default is no, and without a terminal it
+    exits 2.
 - Error reporting (T1.3):
   - every error the program reports prints two lines on stderr (`error:` and `fix:`) and exits
     with the codes of CLI_SPEC § 2; usage errors use the same format;

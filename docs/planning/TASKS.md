@@ -195,7 +195,10 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** for every row of CLI_SPEC § 2, a test triggers it, checks the code, and checks
   that stderr holds exactly an `error:` line and a `fix:` line.
 
-### [ ] T1.4 CLI skeleton
+### [x] T1.4 CLI skeleton
+- Done 2026-11-12:
+  - a command registry, the color rule and the confirmation helper;
+  - 28 tests; all 9 controls are caught by a mutation run.
 - **Depends:** T1.3 · **Covers:** CLI_SPEC § 1
 - **Files:** `src/projectfence/cli/`, tests
 - **Do:**
@@ -560,7 +563,8 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
 - [ ] **T5.3** Apply checks: paths (read-only, including submodule content; excluded; the policy
   file), containment, symlinks, freshness, a dry run, and the re-check after approval. Covers:
   FR-APP-002 – 005, FR-APP-009, FR-APP-012.
-- [ ] **T5.4** Apply execution:
+- [ ] **T5.4** Apply execution (from T1.4: a test that `apply` never passes `assume_yes`; decide
+  whether approval also needs stderr to be a terminal):
   - approval;
   - backup and journal;
   - apply with no commit;
