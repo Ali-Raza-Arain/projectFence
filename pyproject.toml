@@ -44,10 +44,11 @@ extend-exclude = ["spikes"]  # throwaway spike code is not product code
 # S = security checks (bandit rules). S602/S604/S605 catch shell use (golden rule 5).
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 # S603/S607 catch most subprocess calls (not a literal-string list with an absolute path). They
-# stay on for src/; system/run.py gets its own ignore in T1.5. The full guard is T1.5's build check.
+# stay on for src/ except system/run.py. The full guard is tests/unit/test_no_shell.py (T1.5).
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603", "S607"]  # assert is how pytest checks; tests may run programs
+"src/projectfence/system/run.py" = ["S603"]  # the one module allowed to start programs (T1.5)
 
 [tool.mypy]
 strict = true
