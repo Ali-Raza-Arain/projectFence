@@ -1,0 +1,133 @@
+"""The only place that starts external programs (golden rule 5, ARCHITECTURE § 9, NFR-SEC-004).
+
+- Argument lists only, never a shell, and never a command string.
+- A timeout on every call. The program runs in its own process group. That group is killed on a
+  timeout or an interruption, and swept when the program ends, so nothing it started keeps
+  running (NFR-REL-005). A program that detaches into a new session escapes this; git's
+  background gc is turned off for that reason (system/git.py).
+- Output is captured as bytes. stdin is empty unless ``input`` is given.
+- The environment starts empty, with only ``PATH``, ``LANG`` and ``LC_ALL``. Anything else must be
+  passed explicitly. The caller's environment, which can hold secrets, is never inherited.
+
+``tests/unit/test_no_shell.py`` fails the build if any other module starts a program.
+"""
+
+import contextlib
+import os
+import shutil
+import signal
+import subprocess
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from projectfence.errors import Category, ProjectFenceError
+
+BASE_ENV: Mapping[str, str] = {
+    "PATH": "/usr/local/bin:/usr/bin:/bin",
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+}
+
+
+@dataclass(frozen=True)
+class Result:
+    """What a finished program returned. ``returncode`` is negative if a signal ended it."""
+
+    args: tuple[str, ...]
+    returncode: int
+    stdout: bytes
+    stderr: bytes
+
+    @property
+    def ok(self) -> bool:
+        return self.returncode == 0
+
+
+def _check_args(args: Sequence[str]) -> tuple[str, ...]:
+    if isinstance(args, str | bytes) or not args:
+        raise TypeError("run() needs a non-empty list of arguments, never a command string")
+    if not all(isinstance(arg, str) for arg in args):
+        raise TypeError("every argument must be a str")
+    program = args[0]
+    if "/" in program and not os.path.isabs(program):
+        # A relative path would be looked up from our folder but run from ``cwd``.
+        raise ValueError("the program must be a bare name (found on PATH) or an absolute path")
+    return tuple(args)
+
+
+def run(
+    args: Sequence[str],
+    *,
+    timeout: float,
+    env: Mapping[str, str] | None = None,
+    cwd: str | Path | None = None,
+    input: bytes | None = None,
+    check: bool = False,
+    category: Category = Category.ENVIRONMENT,
+) -> Result:
+    """Run ``args`` and return its ``Result``.
+
+    - ``timeout`` (seconds) is required. When it expires, the process group is killed and a
+      ``ProjectFenceError`` (``category``) is raised.
+    - ``env`` adds to or replaces entries of ``BASE_ENV``; nothing else is inherited.
+    - A missing program is a ``ProjectFenceError`` (environment).
+    - With ``check=True``, a non-zero exit or a crash (killed by a signal) is a
+      ``ProjectFenceError`` (``category``). The program's output is not put into the message,
+      because it can hold workspace text; it stays in the ``Result`` for the caller.
+    """
+    argv = _check_args(args)
+    if not timeout > 0:
+        raise ValueError("timeout must be a positive number of seconds")
+    environment = {**BASE_ENV, **(env or {})}
+    name = os.path.basename(argv[0])
+    executable = shutil.which(argv[0], path=environment.get("PATH", ""))
+    if executable is None:
+        raise ProjectFenceError(
+            f"{name} was not found",
+            f"install {name}, or check that it is on PATH",
+            Category.ENVIRONMENT,
+        )
+    proc = subprocess.Popen(  # the one allowed call (golden rule 5)
+        argv,
+        executable=executable,
+        stdin=subprocess.PIPE if input is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=environment,
+        cwd=cwd,
+        shell=False,
+        close_fds=True,
+        start_new_session=True,  # its own process group, so a timeout can kill everything it made
+    )
+    try:
+        stdout, stderr = proc.communicate(input=input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_group(proc)
+        proc.communicate()
+        raise ProjectFenceError(
+            f"{name} did not finish within {timeout:g} seconds",
+            "try again; if it keeps happening, report it",
+            category,
+        ) from None
+    except BaseException:  # Ctrl+C or anything else: leave nothing running
+        _kill_group(proc)
+        proc.communicate()
+        raise
+    _kill_group(proc)  # sweep anything the program left running in its group
+    result = Result(argv, proc.returncode, stdout, stderr)
+    if check and not result.ok:
+        how = (
+            f"was ended by signal {-result.returncode}"
+            if result.returncode < 0
+            else f"failed with exit code {result.returncode}"
+        )
+        raise ProjectFenceError(
+            f"{name} {how}", "try again; if it keeps happening, report it", category
+        )
+    return result
+
+
+def _kill_group(proc: "subprocess.Popen[bytes]") -> None:
+    with contextlib.suppress(ProcessLookupError):  # the group is already gone
+        os.killpg(proc.pid, signal.SIGKILL)
