@@ -209,7 +209,10 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** tests for help, version, an unknown command (exit 2), and confirmation without a
   TTY (exit 2).
 
-### [ ] T1.5 Safe program runner and hardened git
+### [x] T1.5 Safe program runner and hardened git
+- Done 2026-11-13:
+  - `system/run.py`, `system/git.py`, and the AST build check `tests/unit/test_no_shell.py`;
+  - 47 new tests; all 19 controls are caught by a mutation run.
 - **Depends:** T1.1 · **Covers:** NFR-SEC-004, NFR-REL-005
 - **Files:** `src/projectfence/system/run.py`, `src/projectfence/system/git.py`, tests
 - **Do:**

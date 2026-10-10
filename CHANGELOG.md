@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A safe program runner and hardened git (T1.5):
+  - programs start only from argument lists, with a timeout, a minimal environment and their
+    own process group, which is killed on a timeout or interruption and swept afterwards;
+  - git ignores user and system settings, never runs a repository's hooks, fsmonitor, pager,
+    external diff, text conversion or signing program, never touches the network, and treats
+    file names literally;
+  - a build check fails if any other module starts a program or uses a shell.
 - The CLI skeleton (T1.4):
   - a command registry, so `--help` lists only implemented commands (still none);
   - the color rule (only on a terminal, and never when `NO_COLOR` is set);

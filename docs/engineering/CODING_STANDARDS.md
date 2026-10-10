@@ -46,8 +46,8 @@ rejected.
 
 | Rule | How |
 |---|---|
-| **No shell** (NFR-SEC-004) | Run external programs only through `system.run()`, with an argument list, a timeout, captured output and a minimal environment. Never use `shell=True`, `os.system`, `os.popen`, or a command built as a string. Put file names after `--`, or pass them NUL-separated |
-| **Hardened git** (architecture § 9) | Call git only through the `system` git wrapper, which disables system and global config, hooks, fsmonitor, pagers, external diff and text conversion |
+| **No shell** (NFR-SEC-004) | Run external programs only through `system.run()`, with an argument list, a timeout, captured output and a minimal environment. Never use `shell=True`, `os.system`, `os.popen`, or a command built as a string. Put file names after `--`, or pass them NUL-separated `tests/unit/test_no_shell.py` enforces this (T1.5). |
+| **Hardened git** (architecture § 9) | Call git only through the `system` git wrapper, which disables system and global config, hooks, fsmonitor, pagers, external diff and text conversion Never run git in a workspace without ProjectFence's own `--git-dir`. |
 | **Workspace is untrusted** (NFR-SEC-008) | Read workspace paths with `lstat`, `O_NOFOLLOW` and `os.scandir` without following links. Handle only regular files, folders and symlinks. Never run anything from the workspace. Never use its `.git` |
 | **Path containment** (NFR-SEC-005) | Before reading or writing on the host, resolve the path and check it with the single helper `system.paths.inside(root, path)`. No other code checks containment its own way |
 | **Private files** (NFR-SEC-006) | Create files and folders through `system.files` helpers with mode 0600 or 0700. Never rely on the umask. Walk folders with file descriptors (`O_DIRECTORY` and `O_NOFOLLOW`, `dir_fd=`), refuse symlinks and folders owned by someone else, and set modes with `fchmod` (T1.3 review) |

@@ -271,24 +271,41 @@ A crash between steps 7 and 9 leaves the journal behind. The next command warns 
 
 ## 9. External programs
 
-- One module in `system` runs every external program (git, the runtime binaries):
-  - argument lists only, never a shell (NFR-SEC-004);
-  - a timeout on every call, except the interactive sandbox;
-  - output captured;
-  - a minimal environment.
-- **Git is always run hardened:**
-  - `GIT_CONFIG_NOSYSTEM`, no global configuration, `HOME` pointing nowhere;
-  - hooks pointed at an empty path;
-  - fsmonitor off;
-  - no pager;
-  - no external diff and no text conversion;
-  - **automatic gc and maintenance off** (`gc.auto=0`, `maintenance.auto=false`). Otherwise a
-    commit can leave a detached `gc` running (T0.6, NFR-REL-005).
-- **`GIT_ATTR_SOURCE` is set only for the change set,** never for `git apply`: git 2.43 crashes
-  in `apply` when it is set (T0.6). Apply runs in the trusted original, whose own attributes are
-  wanted. A crash of any external program is a failure, and apply fails closed.
-- File names reach git through argument lists after `--`, or through NUL-separated input. They are
-  never interpolated into a string.
+Implemented in T1.5: `system/run.py` and `system/git.py`.
+
+- **`system.run()` is the only place that starts a program** (NFR-SEC-004).
+  `tests/unit/test_no_shell.py` fails the build if any other module imports `subprocess` or
+  `pty`, uses `os.system`, `os.popen`, `os.exec*`, `os.spawn*`, `posix_spawn*` or `fork`, or
+  `asyncio.create_subprocess_*`, or passes `shell=` other than `False`.
+  - It takes argument lists only. The program is a bare name found on `PATH`, or an absolute
+    path; a relative path is refused.
+  - A timeout is required on every call, except the interactive sandbox (T4.1).
+  - Output is captured as bytes. stdin is empty unless input is given.
+  - The environment starts from `PATH`, `LANG` and `LC_ALL` only. Everything else is passed
+    explicitly; the caller's environment is never inherited.
+  - The program runs in its own process group. The group is killed on a timeout or an
+    interruption, and swept when the program ends (NFR-REL-005). A program that detaches into a
+    new session escapes the sweep, which is why git's background gc is off.
+  - A missing program, a non-zero exit (with `check`) or a crash (killed by a signal) is a
+    `ProjectFenceError`. The program's output never goes into the message.
+- **Git is always run hardened** (`system.git.git()`):
+  - `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL=/dev/null`, and `HOME` pointing nowhere;
+  - hooks pointed at `/dev/null`, fsmonitor off, no pager;
+  - `diff`, `log` and `show` always get `--no-ext-diff --no-textconv`. A setting cannot be unset
+    with `-c`: `diff.external=` makes git try to run an empty command (found in T1.5);
+  - automatic gc and maintenance off (`gc.auto=0`, `maintenance.auto=false`, NFR-REL-005);
+  - no network (`protocol.allow=never`), and no signing (`commit.gpgSign`, `tag.gpgSign` off),
+    so a repository's `gpg.program` never runs;
+  - literal pathspecs (`GIT_LITERAL_PATHSPECS=1`), so `*`, `?` or `[` in a name never match
+    other files.
+- **Repository attributes.** For a workspace, `neutralize_attributes=True` sets
+  `GIT_ATTR_SOURCE` to the empty tree. It is refused for `git apply`, which crashes on git 2.43
+  when the variable is set (T0.6). Apply runs in the trusted original, whose own attributes and
+  filters are wanted (security model § 4, item 7).
+- **Git never runs inside a workspace without ProjectFence's own `--git-dir`.** The workspace's
+  `.git` is never used (ADR-0004).
+- **File names** reach git after `--` (`with_paths`) or NUL-separated (`nul_separated`), never
+  inside a string.
 
 ## 10. Errors and exit codes
 
