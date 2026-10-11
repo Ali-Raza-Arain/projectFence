@@ -1,26 +1,14 @@
-"""Escaping untrusted text for the terminal (CLI_SPEC § 1, "Untrusted text").
+"""Escaping for one-line terminal messages (CLI_SPEC § 1, "Untrusted text").
 
-T1.6 adds the shared ``system.text.escape_untrusted()``; the two must agree.
+``one_line`` is ``system.text.escape_untrusted`` with nothing kept, so there is a single escaping
+rule in the code base (T1.6).
 """
 
-import unicodedata
+from projectfence.system.text import UNSAFE_CATEGORIES, escape_untrusted
 
-# Characters that can hide, fake or reorder terminal output: control characters (Cc), format
-# characters such as bidi overrides (Cf), and line and paragraph separators (Zl, Zp).
-UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Zl", "Zp"})
+__all__ = ["UNSAFE_CATEGORIES", "one_line"]
 
 
 def one_line(text: str) -> str:
-    """Escape every character that could break a one-line message or fool the terminal.
-
-    A backslash is escaped too, so a real newline (shown as ``\\n``) and a literal backslash-n
-    (shown as ``\\\\n``) can be told apart.
-    """
-    return "".join(
-        "\\\\"
-        if ch == "\\"
-        else ch.encode("unicode_escape").decode("ascii")
-        if unicodedata.category(ch) in UNSAFE_CATEGORIES
-        else ch
-        for ch in text
-    )
+    """Escape every character that could break a one-line message or fool the terminal."""
+    return escape_untrusted(text)
