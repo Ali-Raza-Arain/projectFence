@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Path, file and text helpers (T1.6):
+  - one containment check, `inside(root, path)`, which resolves `..`, absolute paths and
+    symlinks the way the kernel does;
+  - private folders (0700) and files (0600) whatever the umask, walked by file descriptor,
+    refusing symlinks and folders owned by someone else; atomic writes for records;
+  - reading and scanning a hostile tree without following links; devices, FIFOs and sockets
+    are never opened;
+  - one escaping rule for terminal output. It now also escapes unassigned code points and bytes
+    that are not valid UTF-8, which Python would otherwise write to the terminal raw.
 - A safe program runner and hardened git (T1.5):
   - programs start only from argument lists, with a timeout, a minimal environment and their
     own process group, which is killed on a timeout or interruption and swept afterwards;

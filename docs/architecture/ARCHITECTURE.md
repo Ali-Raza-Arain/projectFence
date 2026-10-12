@@ -80,7 +80,7 @@ What crosses each boundary:
 | **apply** | Freshness, path and symlink checks; backup, journal, apply and restore | FR-APP-* |
 | **audit** | Writes session events to the log. Strips secret values | FR-AUD-* |
 | **envcheck** | Checks prerequisites: generic ones, plus those the runtime implementation declares. Changes nothing | FR-ENV-* |
-| **system** | Shared low-level helpers: external program calls (argument lists, timeouts, minimal environment, hardened git), XDG paths, private file creation, signal handling and the resource tracker | NFR-SEC-004, NFR-SEC-006, NFR-REL-001 |
+| **system** | Shared low-level helpers: external program calls (argument lists, timeouts, minimal environment, hardened git), path containment, private files and atomic writes, reading and scanning without following links, escaping untrusted text, XDG paths, signal handling and the resource tracker | NFR-SEC-004, NFR-SEC-005, NFR-SEC-006, NFR-SEC-008, FR-REV-007, NFR-REL-001 |
 
 Dependencies point downward only:
 - `cli` → feature components (`policy`, `project`, `workspace`, `sessions`, `sandbox`, `gateway`,

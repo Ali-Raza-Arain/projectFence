@@ -36,11 +36,18 @@ error: <what happened>
 ```
 Warnings start with `warning:`.
 
-**Untrusted text.** File names and contents that come from a workspace are printed with
-terminal control characters escaped (FR-REV-007). The `error:` and `fix:` lines escape control
-characters, format characters such as bidi overrides, and line separators, so each message
-stays exactly two lines. A backslash is escaped as well, so an escaped character can never be
-confused with literal text.
+**Untrusted text.** File names and contents that come from a workspace are printed through one
+escaping rule (FR-REV-007). It escapes:
+- control characters;
+- format characters, such as bidi overrides;
+- line and paragraph separators;
+- unassigned code points, which a newer Unicode version may give a meaning the terminal knows;
+- bytes that are not valid UTF-8, shown as `\udcXX`, because Python would otherwise write them
+  to the terminal raw.
+
+A backslash is escaped as well, so an escaped character can never be confused with literal text.
+Multi-line output, such as a diff, keeps its newlines and tabs. The `error:` and `fix:` lines
+escape those too, so each message stays exactly two lines.
 
 **Confirmations.**
 - A confirmation is read from the terminal and needs `y` or `yes`. The default is "no".

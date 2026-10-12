@@ -229,7 +229,7 @@ captured outputs; the results went into the ADRs and specs.
     injection.
   - A planted `core.fsmonitor` in a test repository does not run.
 
-### [ ] T1.6 Path, file and text helpers
+### [x] T1.6 Path, file and text helpers
 - **Depends:** T1.1 · **Covers:** NFR-SEC-005, NFR-SEC-006, FR-REV-007 (helper), TH-24
 - **Files:** `src/projectfence/system/{paths,files,text}.py`, tests
 - **Do:**
