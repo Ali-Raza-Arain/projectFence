@@ -23,6 +23,8 @@ from projectfence.errors import (
     ProjectFenceError,
     signal_exit_code,
 )
+from projectfence.system.signals import SignalGuard
+from projectfence.system.tracker import TRACKER, Leftover
 
 __all__ = ["COMMANDS", "build_parser", "main", "one_line"]
 
@@ -85,19 +87,22 @@ _INTERNAL_MESSAGE = "internal error: this is a bug in ProjectFence"
 _NOT_SAVED = "please report it; the details could not be saved"
 
 
-def _report_internal(exc: BaseException) -> int:
+def _internal_fix(exc: BaseException) -> str:
+    """Write the crash log for ``exc`` and return the ``fix:`` line that names it."""
     try:
         home = os.environ.get("HOME", "")
         details = f"projectfence {__version__}\n\n{describe_exception(exc, home)}"
         path = write_crash_log(details, os.environ)
     except OSError as err:
-        fix = f"{_NOT_SAVED} ({err.strerror or 'unknown reason'})"
+        return f"{_NOT_SAVED} ({err.strerror or 'unknown reason'})"
     except Exception:  # never let the crash log itself crash main()
-        fix = _NOT_SAVED
-    else:
-        fix = f"please report it; the details were saved to {path}"
-    _report(_INTERNAL_MESSAGE, fix)
-    return ExitCode.INTERNAL
+        return _NOT_SAVED
+    return f"please report it; the details were saved to {path}"
+
+
+def _cleanup_failure(leftovers: list[Leftover]) -> tuple[str, str]:
+    names = ", ".join(leftover.name for leftover in leftovers)
+    return f"cleanup failed; still there: {names}", "remove them by hand"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -117,15 +122,35 @@ def main(argv: list[str] | None = None) -> int:
         return ExitCode.INTERNAL
 
 
-def _handle(args: list[str]) -> int:
-    try:
-        return _run(args)
-    except ProjectFenceError as err:
-        _report(err.message, err.fix)
-        return err.exit_code
-    except KeyboardInterrupt:
-        interrupted = Interrupted(signal.SIGINT)
-        _report(interrupted.message, interrupted.fix)
-        return interrupted.exit_code
-    except Exception as exc:  # a bug: type and code locations go only to the crash log
-        return _report_internal(exc)
+def _handle(argv: list[str]) -> int:
+    """Run the command, tear down what it left, then report (CLI_SPEC § 2).
+
+    The first error decides the exit code. If cleanup also fails, both are reported; if only
+    cleanup fails, the code is 8. Signals interrupt only the command itself (``SignalGuard``),
+    never the teardown or the report.
+    """
+    failure: tuple[str, str, int] | None = None
+    with SignalGuard() as guard:
+        try:
+            with guard.armed():
+                code = _run(argv)
+        except ProjectFenceError as err:
+            failure = (err.message, err.fix, err.exit_code)
+        except KeyboardInterrupt:  # only if the guard could not install its handlers
+            interrupted = Interrupted(signal.SIGINT)
+            failure = (interrupted.message, interrupted.fix, interrupted.exit_code)
+        except Exception as exc:  # a bug: type and code locations go only to the crash log
+            failure = (_INTERNAL_MESSAGE, _internal_fix(exc), ExitCode.INTERNAL)
+        leftovers = TRACKER.teardown()
+        if failure is None and guard.received is not None:  # arrived after the command ended
+            late = Interrupted(guard.received)
+            failure = (late.message, late.fix, late.exit_code)
+        if failure is not None:
+            _report(failure[0], failure[1])
+        if leftovers:
+            _report(*_cleanup_failure(leftovers))
+    if failure is not None:
+        return failure[2]
+    if leftovers and code == ExitCode.OK:
+        return ExitCode.CLEANUP
+    return code
