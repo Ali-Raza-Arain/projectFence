@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+import projectfence.system.git as git_module
 import projectfence.system.run as run_module
 from projectfence.system.git import git, nul_separated, with_paths
 
@@ -131,6 +132,31 @@ def test_user_and_system_configuration_are_ignored(
     monkeypatch.setattr(run_module, "BASE_ENV", {**run_module.BASE_ENV, "HOME": str(fake_home)})
     result = git(["config", "--get", "user.name"], cwd=repo, check=False)
     assert b"from-global-config" not in result.stdout
+
+
+@pytest.mark.parametrize("layer", ["GIT_CONFIG_GLOBAL", "HOME"])
+def test_each_layer_alone_hides_the_global_configuration(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, layer: str
+) -> None:
+    # Covers: ARCHITECTURE § 9 (no system or global configuration)
+    # Two layers hide the global config: GIT_CONFIG_GLOBAL=/dev/null, and HOME plus
+    # XDG_CONFIG_HOME pointing nowhere. Switch one off and check the other still holds, so each
+    # layer is tested on its own (T1.6 mutation re-check).
+    fake_home = tmp_path / "home"
+    (fake_home / ".config" / "git").mkdir(parents=True)
+    (fake_home / ".gitconfig").write_text("[user]\n\tname = from-global-config\n")
+    (fake_home / ".config" / "git" / "config").write_text("[user]\n\tname = from-xdg-config\n")
+    hardened = dict(git_module.HARDENED_ENV)
+    if layer == "GIT_CONFIG_GLOBAL":  # keep it; let HOME and XDG_CONFIG_HOME reach git
+        hardened["HOME"] = str(fake_home)
+        hardened["XDG_CONFIG_HOME"] = str(fake_home / ".config")
+    else:  # keep HOME and XDG_CONFIG_HOME; drop GIT_CONFIG_GLOBAL; plant both in the base
+        del hardened["GIT_CONFIG_GLOBAL"]
+        planted = {"HOME": str(fake_home), "XDG_CONFIG_HOME": str(fake_home / ".config")}
+        monkeypatch.setattr(run_module, "BASE_ENV", {**run_module.BASE_ENV, **planted})
+    monkeypatch.setattr(git_module, "HARDENED_ENV", hardened)
+    result = git(["config", "--get", "user.name"], cwd=repo, check=False)
+    assert b"from-" not in result.stdout
 
 
 def test_git_needs_a_list(repo: Path) -> None:
