@@ -12,6 +12,7 @@ import pytest
 
 import projectfence.cli as cli
 import projectfence.cli.crash as crash
+import projectfence.system.xdg as xdg
 from projectfence.cli import main, one_line
 from projectfence.errors import (
     Category,
@@ -333,7 +334,7 @@ def test_a_relative_home_never_writes_into_the_current_folder(
     monkeypatch.setenv("HOME", ".")
     password_home = tmp_path / "pwhome"
     monkeypatch.setattr(
-        crash.pwd, "getpwuid", lambda uid: types.SimpleNamespace(pw_dir=str(password_home))
+        xdg.pwd, "getpwuid", lambda uid: types.SimpleNamespace(pw_dir=str(password_home))
     )
     _raise_in_dispatch(monkeypatch, RuntimeError("boom"))
     assert main([]) == ExitCode.INTERNAL
