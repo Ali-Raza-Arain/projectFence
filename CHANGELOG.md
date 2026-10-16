@@ -7,6 +7,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Clean endings for every command (T1.7):
+  - SIGINT, SIGTERM and SIGHUP end a command with the two error lines and 128 + n;
+  - a resource tracker removes what a command created, newest first, after every command,
+    however it ends. A second signal never cuts this short;
+  - if removing something fails, it is named and the exit code is 8, or the first error's code
+    if there was one; both errors are reported;
+  - the data and state folders follow the XDG rules and are never relative; crash logs now use
+    the shared private-file helpers.
 - Path, file and text helpers (T1.6):
   - one containment check, `inside(root, path)`, which resolves `..`, absolute paths and
     symlinks the way the kernel does;

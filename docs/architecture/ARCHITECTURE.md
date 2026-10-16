@@ -331,7 +331,10 @@ left in a state the next run can repair.
 
 - When a resource is created, it is registered with a resource tracker: workspace folder,
   sandbox, gateway, lock, backup. On the way out, the tracker tears them down in reverse order.
-- SIGINT, SIGTERM and SIGHUP start the same teardown (FR-SES-003). Inside a running session,
+- SIGINT, SIGTERM and SIGHUP start the same teardown (FR-SES-003). Only the first signal
+  counts, and only while the command itself runs. During error handling, teardown and the
+  report, a signal is only recorded, so a second Ctrl+C can never cut a teardown short. The first
+  signal sets the exit code (128 + n), even if it arrives during teardown (T1.7). Inside a running session,
   the terminal's Ctrl+C goes to Claude Code (FR-SBX-009). A signal sent to ProjectFence itself
   ends the session.
 - The workspace is **not** part of the session teardown. It stays until apply or discard (N1).

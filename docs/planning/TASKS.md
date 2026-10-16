@@ -243,7 +243,7 @@ captured outputs; the results went into the ADRs and specs.
   - Mode tests with a permissive umask.
   - Escape tests with ANSI sequences, carriage returns and other control characters.
 
-### [ ] T1.7 XDG locations, resource tracker and signals
+### [x] T1.7 XDG locations, resource tracker and signals
 - **Depends:** T1.6 · **Covers:** NFR-REL-001 (part), FR-SES-003 (part), NFR-REL-004
 - **Files:** `src/projectfence/system/{xdg,tracker,signals}.py`, `src/projectfence/cli/crash.py`
   (moved onto the helpers), tests
