@@ -40,6 +40,15 @@ FILE_MODE = 0o600
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 _NEW_FILE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
 _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK | os.O_NOCTTY
+_APPEND_FLAGS = (
+    os.O_WRONLY
+    | os.O_APPEND
+    | os.O_CREAT
+    | os.O_NOFOLLOW
+    | os.O_CLOEXEC
+    | os.O_NONBLOCK
+    | os.O_NOCTTY
+)
 
 type StrPath = str | os.PathLike[str]
 
@@ -141,7 +150,30 @@ def create_private_file(dir_fd: int, name: str) -> int:
     return fd
 
 
-def _write_all(fd: int, data: bytes) -> None:
+def open_private_append(dir_fd: int, name: str) -> int:
+    """Open ``name`` in ``dir_fd`` for appending, creating it with mode 0600 if needed (T1.8).
+
+    An existing ``name`` must be a regular file (not a symlink or a FIFO) owned by the user. It is
+    forced to 0600. ``O_NONBLOCK`` makes a planted FIFO fail at once instead of hanging.
+    """
+    _check_name(name)
+    fd = os.open(name, _APPEND_FLAGS, FILE_MODE, dir_fd=dir_fd)  # a symlink fails (ELOOP)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise OSError(errno.EINVAL, "not a regular file")
+        if info.st_uid != os.getuid():
+            raise OSError(errno.EPERM, "a file is owned by someone else")
+        os.fchmod(fd, FILE_MODE)
+        os.set_blocking(fd, True)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def write_all(fd: int, data: bytes) -> None:
+    """Write all of ``data`` to ``fd``, however many calls it takes."""
     view = memoryview(data)
     while view:
         view = view[os.write(fd, view) :]
@@ -154,7 +186,7 @@ def write_atomic(dir_fd: int, name: str, data: bytes) -> None:
     fd = create_private_file(dir_fd, temp)
     try:
         try:
-            _write_all(fd, data)
+            write_all(fd, data)
             os.fsync(fd)
         finally:
             os.close(fd)
