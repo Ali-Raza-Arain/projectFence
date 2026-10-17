@@ -53,7 +53,7 @@ rejected.
 | **Private files** (NFR-SEC-006) | Create files and folders through `system.files` helpers (`private_dir`, `create_private_file`, `write_atomic`) with mode 0600 or 0700. Never rely on the umask. Walk folders with file descriptors (`O_DIRECTORY` and `O_NOFOLLOW`, `dir_fd=`), refuse symlinks and folders owned by someone else, and set modes with `fchmod` (T1.3 review) |
 | **Atomic records** | Write session records, journals and approvals with `system.files.write_atomic`: a temporary file in the same folder, `fsync`, then a rename |
 | **Escape output** (FR-REV-007) | Every string that came from a workspace passes through `system.text.escape_untrusted()` before printing |
-| **No secrets in logs** (FR-AUD-003) | Audit events take explicit fields. Never log a whole environment, file contents, or exception text that might contain them. Crash logs hold exception types and code locations only |
+| **No secrets in logs** (FR-AUD-003) | Audit events take explicit fields: `audit.AuditLog.write` accepts only the fields of SESSION_SPEC § 6.2, refuses secret-looking field names and redacts secret-looking values. Never log a whole environment, file contents, or exception text that might contain them. Crash logs hold exception types and code locations only |
 | **Fail closed** (NFR-SEC-003) | If any boundary setup step fails, raise, and do not start the sandbox. Never fall back to a weaker mode silently |
 | **Runtime current folder** (FR-SBX-013) | Start `podman` with the session folder as the current folder, never the project |
 | **No background git** (NFR-REL-005) | Every git call sets `gc.auto=0` and `maintenance.auto=false` |

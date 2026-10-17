@@ -35,7 +35,7 @@ tracked in the roadmap and the task list.
 | F-10 | Change review | M5 | Planned | FR-REV-001 – 007 | Shows every change since the baseline. Highlights host-code files. Warns about changes that apply will refuse. Read-only |
 | F-11 | Apply with checks | M5 | Planned | FR-APP-001 – 012 | Applies only on approval, and only to a fresh, allowed change set. Backs up the touched files first and restores them on failure. Never commits. Removes the workspace afterwards |
 | F-12 | Discard | M5 | Planned | FR-DIS-001 – 003 | Asks first, then deletes only that session's workspace. Logged |
-| F-13 | Session audit log | M1, M6 | Planned | FR-AUD-001 – 005 | One local log per session in the XDG state folder. Contains no secrets. Kept after apply or discard |
+| F-13 | Session audit log | M1, M6 | Partial | FR-AUD-001 – 005 | One local log per session in the XDG state folder. Contains no secrets. Kept after apply or discard |
 | F-14 | Escape test suite | M3–M6 | Planned | FR-VER-001 – 003 | Users can run it without root. Every listed escape attempt is blocked |
 
 Cross-cutting requirements (NFR-SEC, NFR-REL, NFR-USE, NFR-COMP, NFR-MNT, NFR-DOC) apply to every

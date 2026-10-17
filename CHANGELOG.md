@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The session audit logger (T1.8): one private JSON Lines file per session under
+  `$XDG_STATE_HOME/projectfence/logs/`. It accepts only the events and fields of SESSION_SPEC
+  § 6, refuses fields named like secrets, writes secret-looking values as `[redacted]`, and
+  writes ASCII-only lines. Sessions start using it with M2–M4.
 - Clean endings for every command (T1.7):
   - SIGINT, SIGTERM and SIGHUP end a command with the two error lines and 128 + n;
   - a resource tracker removes what a command created, newest first, after every command,

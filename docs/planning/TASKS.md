@@ -262,7 +262,7 @@ captured outputs; the results went into the ADRs and specs.
     two lines on stderr);
   - a failing teardown step is reported, not swallowed.
 
-### [ ] T1.8 Audit logger
+### [x] T1.8 Audit logger
 - **Depends:** T1.6, T1.7 · **Covers:** FR-AUD-002, FR-AUD-003, FR-AUD-005
 - **Files:** `src/projectfence/audit/`, tests
 - **Do:**

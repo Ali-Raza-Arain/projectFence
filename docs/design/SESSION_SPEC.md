@@ -129,7 +129,9 @@ code.
   - no environment values;
   - no API keys or tokens.
 
-  File paths are logged.
+  File paths are logged. Only the fields listed in § 6.2 can be written, and a field named like
+  a secret is refused. A text value that looks like a key, a token or a password assignment is
+  written as `[redacted]`. Lines are ASCII-only JSON, so the log is safe to print (T1.8).
 
 ### 6.2 Events
 
