@@ -34,6 +34,9 @@ jobs:
       - name: Check (format, lint, mypy --strict, tests)
         run: make check
 
+      - name: Trace (requirements and threats that no test names; report mode, NFR-MNT-001)
+        run: make trace
+
       - name: Runtime tests stay skipped in CI
         # The opt-in variable must never be set here (TESTING_STRATEGY § 2).
         run: test -z "${PROJECTFENCE_SANDBOX_TESTS:-}"
