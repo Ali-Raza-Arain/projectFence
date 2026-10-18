@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `make trace` (T1.9): lists the MUST requirements and threats that no test names yet, those
+  named only by a helper or in part, and tags that name unknown IDs. Report mode; it never fails.
+  CI runs it after `make check`.
 - The session audit logger (T1.8): one private JSON Lines file per session under
   `$XDG_STATE_HOME/projectfence/logs/`. It accepts only the events and fields of SESSION_SPEC
   § 6, refuses fields named like secrets, writes secret-looking values as `[redacted]`, and

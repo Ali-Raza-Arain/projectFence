@@ -271,7 +271,7 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** tests check the format and the modes, and that unknown or secret-looking
   fields are rejected.
 
-### [ ] T1.9 Trace script
+### [x] T1.9 Trace script
 - **Depends:** T1.1 · **Covers:** NFR-MNT-001
 - **Files:** `scripts/trace.py`, `Makefile`
 - **Do:** list the MUST requirement IDs and TH IDs from the docs, and the `# Covers:` IDs from the
