@@ -1,8 +1,8 @@
 # Development commands (CONTRIBUTING.md). Every target uses the project's own venv.
 PY ?= .venv/bin/python
-SRC := src tests
+SRC := src tests scripts
 
-.PHONY: install fmt lint type test check clean
+.PHONY: install fmt lint type test check trace clean
 
 install:
 	python3 -m venv .venv
@@ -24,6 +24,10 @@ test:
 	$(PY) -m pytest
 
 check: lint type test
+
+# Requirements and threats that no test names (NFR-MNT-001). Report mode: never fails.
+trace:
+	$(PY) scripts/trace.py
 
 clean:
 	rm -rf build dist src/*.egg-info .mypy_cache .ruff_cache .pytest_cache .coverage htmlcov
