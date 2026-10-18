@@ -97,7 +97,7 @@ def test_the_samples_cover_every_event() -> None:
 
 
 def test_a_hostile_path_stays_on_one_ascii_line(tmp_path: Path) -> None:
-    # Covers: FR-AUD-005, FR-REV-007 (the log is safe to print)
+    # Covers: FR-AUD-005, FR-REV-007 (helper: the log is safe to print)
     hostile = "a" + chr(0x0A) + "b" + chr(0x1B) + "[2J" + chr(0x202E) + chr(0xDC9B)
     _write(tmp_path, "warning", kind="odd_name", path=hostile)
     raw = log_path(SESSION, _env(tmp_path)).read_bytes()
