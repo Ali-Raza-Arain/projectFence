@@ -72,6 +72,11 @@ class ProjectFenceError(Exception):
         """The exit code for this error (CLI_SPEC § 2)."""
         return _EXIT_CODES[self.category]
 
+    def reports(self) -> list[tuple[str, str]]:
+        """The (message, fix) pairs to print: one, unless a subclass gathers several problems
+        that must all be reported together (POLICY_SPEC § 7)."""
+        return [(self.message, self.fix)]
+
 
 class Interrupted(ProjectFenceError):
     """The command was ended by a signal: SIGINT, SIGTERM or SIGHUP (exit 128 + n)."""

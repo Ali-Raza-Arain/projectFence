@@ -129,28 +129,28 @@ def _handle(argv: list[str]) -> int:
     cleanup fails, the code is 8. Signals interrupt only the command itself (``SignalGuard``),
     never the teardown or the report.
     """
-    failure: tuple[str, str, int] | None = None
+    failure: tuple[list[tuple[str, str]], int] | None = None
     with SignalGuard() as guard:
         try:
             with guard.armed():
                 code = _run(argv)
         except ProjectFenceError as err:
-            failure = (err.message, err.fix, err.exit_code)
+            failure = (err.reports(), err.exit_code)
         except KeyboardInterrupt:  # only if the guard could not install its handlers
             interrupted = Interrupted(signal.SIGINT)
-            failure = (interrupted.message, interrupted.fix, interrupted.exit_code)
+            failure = (interrupted.reports(), interrupted.exit_code)
         except Exception as exc:  # a bug: type and code locations go only to the crash log
-            failure = (_INTERNAL_MESSAGE, _internal_fix(exc), ExitCode.INTERNAL)
+            failure = ([(_INTERNAL_MESSAGE, _internal_fix(exc))], ExitCode.INTERNAL)
         leftovers = TRACKER.teardown()
         if failure is None and guard.received is not None:  # arrived after the command ended
             late = Interrupted(guard.received)
-            failure = (late.message, late.fix, late.exit_code)
-        if failure is not None:
-            _report(failure[0], failure[1])
+            failure = (late.reports(), late.exit_code)
+        for message, fix in failure[0] if failure is not None else []:
+            _report(message, fix)
         if leftovers:
             _report(*_cleanup_failure(leftovers))
     if failure is not None:
-        return failure[2]
+        return failure[1]
     if leftovers and code == ExitCode.OK:
         return ExitCode.CLEANUP
     return code

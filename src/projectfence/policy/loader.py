@@ -1,0 +1,349 @@
+"""Read and check ``.projectfence.yaml`` (POLICY_SPEC § 1, § 2, § 4, § 7, § 8; FR-POL-003 to 005).
+
+- The file is read without following links (``system.files.open_regular``). A symlink, FIFO or
+  folder in its place is refused, so a cloned project cannot point the policy at another file.
+- At most 64 KiB, UTF-8.
+- YAML is composed with PyYAML's safe loader into nodes, and checked node by node, so every
+  problem has a key path and a line. Only mappings, lists, strings, integers and numbers are
+  accepted. Tags, booleans, nulls, dates, anchors and aliases, merge keys, non-text keys and
+  duplicate keys are errors.
+- Unknown keys are errors, at every level. All problems are reported together
+  (``PolicyError.reports``).
+- Defaults (§ 4): no file means the default policy. When the file exists but has no ``exclude``
+  key, the default exclusions still apply. When the key is present, exactly that list applies
+  (D37).
+
+Pattern contents (``..``, absolute paths) are checked by the pattern matcher (T2.2), and domain
+names by T2.3. Here they only have to be text.
+"""
+
+import os
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from projectfence.errors import Category, ProjectFenceError
+from projectfence.system.files import open_regular
+
+FILE_NAME = ".projectfence.yaml"
+MAX_BYTES = 64 * 1024
+DEFAULT_EXCLUDE = (".env", ".env.*", "*.pem", "*.key", "secrets/")
+
+_STR = "tag:yaml.org,2002:str"
+_INT = "tag:yaml.org,2002:int"
+_FLOAT = "tag:yaml.org,2002:float"
+
+# An OCI image reference: [registry[:port]/]name[/name...][:tag][@sha256:digest]. Never starts
+# with "-", so it can never be read as an option by the runtime.
+_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+IMAGE_REFERENCE = re.compile(
+    rf"(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]+)?/)?"
+    rf"{_COMPONENT}(?:/{_COMPONENT})*"
+    rf"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{{0,127}})?"
+    rf"(?:@sha256:[0-9a-f]{{64}})?"
+)
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Sandbox limits (FR-SBX-006, D58)."""
+
+    memory_mib: int = 4096
+    cpus: float = 2
+    pids: int = 1024
+
+
+@dataclass(frozen=True)
+class Policy:
+    """A checked policy. ``image`` is ``None`` for ProjectFence's own default image (D56)."""
+
+    exclude: tuple[str, ...] = DEFAULT_EXCLUDE
+    read_only: tuple[str, ...] = ()
+    include: tuple[str, ...] = ()
+    allow: tuple[str, ...] = ()  # network.allow
+    limits: Limits = field(default_factory=Limits)
+    image: str | None = None
+    source: str = "defaults"  # "file" or "defaults" (the audit event policy.loaded)
+    version: int = 1
+
+
+@dataclass(frozen=True)
+class Problem:
+    """One problem in the policy file: where it is, what is wrong, what to do."""
+
+    path: str  # the key path, such as "read_only[1]"; empty for the whole file
+    message: str
+    fix: str
+    line: int | None = None  # 1-based
+
+    def render(self) -> tuple[str, str]:
+        where = FILE_NAME + (f":{self.line}" if self.line else "")
+        return f"{where}: {self.path + ': ' if self.path else ''}{self.message}", self.fix
+
+
+class PolicyError(ProjectFenceError):
+    """Every problem found in the policy file (exit 3)."""
+
+    def __init__(self, problems: list[Problem]) -> None:
+        if not problems:
+            raise ValueError("a PolicyError needs at least one problem")
+        first, fix = problems[0].render()
+        super().__init__(first, fix, Category.POLICY)
+        self.problems = tuple(problems)
+
+    def reports(self) -> list[tuple[str, str]]:
+        return [problem.render() for problem in self.problems]
+
+
+class _Checker:
+    """Walks the composed YAML nodes and collects problems."""
+
+    def __init__(self, loader: yaml.SafeLoader, host_cpus: int) -> None:
+        self.loader = loader
+        self.host_cpus = host_cpus
+        self.problems: list[Problem] = []
+        self.seen: set[int] = set()
+
+    def problem(self, path: str, message: str, fix: str, node: yaml.Node | None = None) -> None:
+        line = node.start_mark.line + 1 if node is not None else None
+        self.problems.append(Problem(path, message, fix, line))
+
+    def plain(self, node: yaml.Node, path: str) -> bool:
+        """Refuse a node met twice: an anchor and its alias (this also stops alias bombs)."""
+        if id(node) in self.seen:
+            self.problem(path, "anchors and aliases are not allowed", "write the value out", node)
+            return False
+        self.seen.add(id(node))
+        return True
+
+    def mapping(
+        self, node: yaml.Node, path: str, keys: dict[str, Callable[[yaml.Node, str], None]]
+    ) -> set[str]:
+        """Check a mapping with the given keys; return the keys that are present."""
+        if not self.plain(node, path):
+            return set()
+        if not isinstance(node, yaml.MappingNode) or node.tag != "tag:yaml.org,2002:map":
+            self.problem(path, "expected a mapping of keys", "see the policy spec, § 2", node)
+            return set()
+        present: set[str] = set()
+        for key_node, value_node in node.value:
+            if not isinstance(key_node, yaml.ScalarNode) or key_node.tag != _STR:
+                self.problem(path, "every key must be text", "use the keys of § 2", key_node)
+                continue
+            name = key_node.value
+            full = f"{path}.{name}" if path else name
+            if name in present:
+                self.problem(full, "this key appears twice", "keep only one of them", key_node)
+                continue
+            present.add(name)
+            check = keys.get(name)
+            if check is not None and id(value_node) in self.seen:  # an alias: name its key's line
+                self.problem(full, "anchors and aliases are not allowed", "write it out", key_node)
+                continue
+            if check is None:
+                fix = (
+                    "remove it; every path that is not excluded or read-only is writable"
+                    if name == "writable"
+                    else "remove it; the allowed keys are in the policy spec, § 2"
+                )
+                self.problem(path, f"unknown key '{name}'", fix, key_node)
+                continue
+            check(value_node, full)
+        return present
+
+    def text_list(self, node: yaml.Node, path: str, out: list[str]) -> None:
+        if not self.plain(node, path):
+            return
+        if not isinstance(node, yaml.SequenceNode) or node.tag != "tag:yaml.org,2002:seq":
+            self.problem(path, "expected a list", 'use a list, for example ["a/", "b.txt"]', node)
+            return
+        for index, item in enumerate(node.value):
+            where = f"{path}[{index}]"
+            if not self.plain(item, where):
+                continue
+            if not isinstance(item, yaml.ScalarNode) or item.tag != _STR or not item.value:
+                self.problem(where, "expected non-empty text", "quote the value", item)
+                continue
+            out.append(item.value)
+
+    def number(self, node: yaml.Node, path: str, *, whole: bool) -> int | float | None:
+        if not self.plain(node, path):
+            return None
+        tags = (_INT,) if whole else (_INT, _FLOAT)
+        if not isinstance(node, yaml.ScalarNode) or node.tag not in tags:
+            kind = "a whole number" if whole else "a number"
+            self.problem(path, f"expected {kind}", f"write {kind}, without quotes", node)
+            return None
+        value = self.loader.construct_object(node)
+        if not isinstance(value, int | float):  # cannot happen for these tags; fail closed
+            self.problem(path, "expected a number", "write a number, without quotes", node)
+            return None
+        return value
+
+
+def _check(loader: yaml.SafeLoader, root: yaml.Node | None, host_cpus: int) -> Policy:
+    checker = _Checker(loader, host_cpus)
+    lists: dict[str, list[str]] = {"exclude": [], "read_only": [], "include": [], "allow": []}
+    whole_limits: dict[str, int] = {}
+    cpus: list[float] = []
+    image: list[str] = []
+    version: list[int] = []
+
+    def check_version(node: yaml.Node, path: str) -> None:
+        value = checker.number(node, path, whole=True)
+        if value is None:
+            return
+        if value != 1:
+            checker.problem(
+                path, f"unknown version {value}", "set 'version: 1'; this is version 1", node
+            )
+            return
+        version.append(1)
+
+    def limit(name: str, minimum: int, whole: bool) -> Callable[[yaml.Node, str], None]:
+        def check_limit(node: yaml.Node, path: str) -> None:
+            value = checker.number(node, path, whole=whole)
+            if value is None:
+                return
+            if whole and value < minimum:
+                checker.problem(path, f"must be at least {minimum}", f"use {minimum} or more", node)
+            elif not whole and not 0 < value <= checker.host_cpus:
+                checker.problem(
+                    path,
+                    f"must be more than 0 and at most {checker.host_cpus}",
+                    f"use at most {checker.host_cpus}, the CPUs this machine has",
+                    node,
+                )
+            elif whole:
+                whole_limits[name] = int(value)
+            else:
+                cpus.append(float(value))
+
+        return check_limit
+
+    def check_image(node: yaml.Node, path: str) -> None:
+        if not checker.plain(node, path):
+            return
+        if not isinstance(node, yaml.ScalarNode) or node.tag != _STR:
+            checker.problem(path, "expected text", "quote the image reference", node)
+            return
+        if not IMAGE_REFERENCE.fullmatch(node.value):
+            checker.problem(
+                path,
+                "not an image reference",
+                "use a reference such as docker.io/library/python:3.12",
+                node,
+            )
+            return
+        image.append(node.value)
+
+    def section(
+        keys: dict[str, Callable[[yaml.Node, str], None]],
+    ) -> Callable[[yaml.Node, str], None]:
+        def check_section(node: yaml.Node, path: str) -> None:
+            checker.mapping(node, path, keys)
+
+        return check_section
+
+    def into(name: str) -> Callable[[yaml.Node, str], None]:
+        return lambda node, path: checker.text_list(node, path, lists[name])
+
+    top = {
+        "version": check_version,
+        "exclude": into("exclude"),
+        "read_only": into("read_only"),
+        "include": into("include"),
+        "network": section({"allow": into("allow")}),
+        "limits": section(
+            {
+                "memory_mib": limit("memory_mib", 512, True),
+                "cpus": limit("cpus", 0, False),
+                "pids": limit("pids", 64, True),
+            }
+        ),
+        "sandbox": section({"image": check_image}),
+    }
+    if root is None:
+        present: set[str] = set()
+        checker.problem("", "the file is empty", "start it with 'version: 1'")
+    else:
+        present = checker.mapping(root, "", top)
+    if isinstance(root, yaml.MappingNode) and "version" not in present:
+        checker.problem("", "the key 'version' is missing", "add 'version: 1' at the top", root)
+    if checker.problems:
+        raise PolicyError(checker.problems)
+    return Policy(
+        exclude=tuple(lists["exclude"]) if "exclude" in present else DEFAULT_EXCLUDE,
+        read_only=tuple(lists["read_only"]),
+        include=tuple(lists["include"]),
+        allow=tuple(lists["allow"]),
+        limits=Limits(
+            memory_mib=whole_limits.get("memory_mib", Limits.memory_mib),
+            cpus=cpus[0] if cpus else Limits.cpus,
+            pids=whole_limits.get("pids", Limits.pids),
+        ),
+        image=image[0] if image else None,
+        source="file",
+        version=version[0],
+    )
+
+
+def parse(text: str, *, host_cpus: int) -> Policy:
+    """Check the text of a policy file. Raises ``PolicyError`` with every problem found."""
+    loader = yaml.SafeLoader(text)
+    try:
+        root = loader.get_single_node()
+    except yaml.MarkedYAMLError as exc:
+        mark = exc.problem_mark or exc.context_mark
+        line = mark.line + 1 if mark is not None else None
+        reason = exc.problem or "it is not valid YAML"
+        raise PolicyError([Problem("", reason, "fix the YAML syntax", line)]) from None
+    except yaml.YAMLError:
+        raise PolicyError([Problem("", "it is not valid YAML", "fix the YAML syntax")]) from None
+    finally:
+        loader.dispose()
+    return _check(loader, root, host_cpus)
+
+
+def _read(project_root: Path) -> bytes | None:
+    """The file's bytes, or ``None`` if there is no policy file."""
+    try:
+        fd = open_regular(project_root, FILE_NAME)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise PolicyError(
+            [
+                Problem(
+                    "",
+                    "the policy file is not a regular file (a symlink, a folder or a special file)",
+                    "replace it with a regular file",
+                )
+            ]
+        ) from None
+    with os.fdopen(fd, "rb") as handle:
+        return handle.read(MAX_BYTES + 1)
+
+
+def load(project_root: Path, *, host_cpus: int | None = None) -> Policy:
+    """Load the policy of the project at ``project_root`` (a resolved, real folder).
+
+    Returns the default policy if the file does not exist. Raises ``PolicyError`` (exit 3).
+    """
+    cpus = host_cpus if host_cpus is not None else (os.cpu_count() or 1)
+    data = _read(project_root)
+    if data is None:
+        return Policy()
+    if len(data) > MAX_BYTES:
+        raise PolicyError([Problem("", "the file is larger than 64 KiB", "make it smaller")])
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        line = data[: exc.start].count(b"\n") + 1
+        raise PolicyError(
+            [Problem("", "the file is not UTF-8", "save it as UTF-8", line)]
+        ) from None
+    return parse(text, host_cpus=cpus)
