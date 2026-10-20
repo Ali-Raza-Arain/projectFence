@@ -13,8 +13,9 @@
   key, the default exclusions still apply. When the key is present, exactly that list applies
   (D37).
 
-Pattern contents (``..``, absolute paths) are checked by the pattern matcher (T2.2), and domain
-names by T2.3. Here they only have to be text.
+Patterns in ``exclude``, ``read_only`` and ``include`` are checked with ``patterns.problem``
+(T2.2), each with its own line. The host-path rule needs the first segment of the project's real
+location (``host_top``). Domain names are checked by T2.3; here they only have to be text.
 """
 
 import os
@@ -26,6 +27,7 @@ from pathlib import Path
 import yaml
 
 from projectfence.errors import Category, ProjectFenceError
+from projectfence.policy import patterns
 from projectfence.system.files import open_regular
 
 FILE_NAME = ".projectfence.yaml"
@@ -154,7 +156,13 @@ class _Checker:
             check(value_node, full)
         return present
 
-    def text_list(self, node: yaml.Node, path: str, out: list[str]) -> None:
+    def text_list(
+        self,
+        node: yaml.Node,
+        path: str,
+        out: list[str],
+        check: Callable[[str], tuple[str, str] | None] | None = None,
+    ) -> None:
         if not self.plain(node, path):
             return
         if not isinstance(node, yaml.SequenceNode) or node.tag != "tag:yaml.org,2002:seq":
@@ -166,6 +174,10 @@ class _Checker:
                 continue
             if not isinstance(item, yaml.ScalarNode) or item.tag != _STR or not item.value:
                 self.problem(where, "expected non-empty text", "quote the value", item)
+                continue
+            found = check(item.value) if check is not None else None
+            if found is not None:
+                self.problem(where, found[0], found[1], item)
                 continue
             out.append(item.value)
 
@@ -184,7 +196,9 @@ class _Checker:
         return value
 
 
-def _check(loader: yaml.SafeLoader, root: yaml.Node | None, host_cpus: int) -> Policy:
+def _check(
+    loader: yaml.SafeLoader, root: yaml.Node | None, host_cpus: int, host_top: str | None
+) -> Policy:
     checker = _Checker(loader, host_cpus)
     lists: dict[str, list[str]] = {"exclude": [], "read_only": [], "include": [], "allow": []}
     whole_limits: dict[str, int] = {}
@@ -251,11 +265,17 @@ def _check(loader: yaml.SafeLoader, root: yaml.Node | None, host_cpus: int) -> P
     def into(name: str) -> Callable[[yaml.Node, str], None]:
         return lambda node, path: checker.text_list(node, path, lists[name])
 
+    def pattern_list(name: str) -> Callable[[yaml.Node, str], None]:
+        def check(text: str) -> tuple[str, str] | None:
+            return patterns.problem(text, host_top=host_top)
+
+        return lambda node, path: checker.text_list(node, path, lists[name], check)
+
     top = {
         "version": check_version,
-        "exclude": into("exclude"),
-        "read_only": into("read_only"),
-        "include": into("include"),
+        "exclude": pattern_list("exclude"),
+        "read_only": pattern_list("read_only"),
+        "include": pattern_list("include"),
         "network": section({"allow": into("allow")}),
         "limits": section(
             {
@@ -291,8 +311,11 @@ def _check(loader: yaml.SafeLoader, root: yaml.Node | None, host_cpus: int) -> P
     )
 
 
-def parse(text: str, *, host_cpus: int) -> Policy:
-    """Check the text of a policy file. Raises ``PolicyError`` with every problem found."""
+def parse(text: str, *, host_cpus: int, host_top: str | None) -> Policy:
+    """Check the text of a policy file. Raises ``PolicyError`` with every problem found.
+
+    ``host_top`` is the first segment of the project's real location (``host_top()``).
+    """
     loader = yaml.SafeLoader(text)
     try:
         root = loader.get_single_node()
@@ -305,7 +328,13 @@ def parse(text: str, *, host_cpus: int) -> Policy:
         raise PolicyError([Problem("", "it is not valid YAML", "fix the YAML syntax")]) from None
     finally:
         loader.dispose()
-    return _check(loader, root, host_cpus)
+    return _check(loader, root, host_cpus, host_top)
+
+
+def host_top(project_root: Path) -> str | None:
+    """The first segment of the project's real location, such as ``home``; ``None`` for ``/``."""
+    parts = Path(os.path.realpath(project_root)).parts
+    return parts[1] if len(parts) > 1 else None
 
 
 def _read(project_root: Path) -> bytes | None:
@@ -346,4 +375,4 @@ def load(project_root: Path, *, host_cpus: int | None = None) -> Policy:
         raise PolicyError(
             [Problem("", "the file is not UTF-8", "save it as UTF-8", line)]
         ) from None
-    return parse(text, host_cpus=cpus)
+    return parse(text, host_cpus=cpus, host_top=host_top(project_root))
