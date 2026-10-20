@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The policy loader (T2.1): reads `.projectfence.yaml` (a regular file of at most 64 KiB) with
+  a safe loader, checks the version 1 schema (unknown keys, types, limits, image references),
+  and reports every problem together with its key path and line (exit 3). Without a file, or
+  without an `exclude` key, the default exclusions apply.
 - `make trace` (T1.9): lists the MUST requirements and threats that no test names yet, those
   named only by a helper or in part, and tags that name unknown IDs. Report mode; it never fails.
   CI runs it after `make check`.

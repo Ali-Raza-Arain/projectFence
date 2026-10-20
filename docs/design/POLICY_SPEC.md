@@ -12,7 +12,10 @@ owner decisions D18, D19, D26, D35, D37
   travel with the project.
 - **Encoding and size:** UTF-8, at most 64 KiB.
 - **Parsing:** YAML is parsed with a safe loader. Only mappings, lists, strings, integers and
-  numbers are accepted. Tags and custom types are rejected.
+  numbers are accepted. Tags and custom types are rejected, and so are booleans, nulls, dates,
+  anchors and aliases, merge keys, keys that are not text, and duplicate keys (T2.1).
+- **It must be a regular file.** A symlink, a folder or a special file in its place is an error,
+  so a cloned project cannot point the policy at another file (T2.1).
 - **The file is never copied** into a workspace, and a change set that touches it is refused
   (FR-POL-010).
 - **If the file does not exist**, the defaults in § 4 apply.
@@ -152,7 +155,7 @@ knows it.
 ```
 error: .projectfence.yaml:9: read_only[1]: pattern may not contain '..'
   fix: use a path inside the project, relative to its root
-error: .projectfence.yaml: unknown key 'writable'
+error: .projectfence.yaml:4: unknown key 'writable'
   fix: remove it; every path that is not excluded or read-only is writable
 ```
 

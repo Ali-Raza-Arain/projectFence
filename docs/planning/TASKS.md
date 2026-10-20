@@ -280,7 +280,7 @@ captured outputs; the results went into the ADRs and specs.
 
 ## M2 — Policy and safe copy
 
-### [ ] T2.1 Policy model and loader
+### [x] T2.1 Policy model and loader
 - **Depends:** T1.3, T1.6 · **Covers:** FR-POL-003, FR-POL-004, FR-POL-005; D37
 - **Files:** `src/projectfence/policy/`, tests
 - **Do:**
