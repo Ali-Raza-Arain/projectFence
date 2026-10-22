@@ -50,7 +50,7 @@ sandbox:
 
 def _problems(text: str, host_cpus: int = 4) -> list[Problem]:
     with pytest.raises(PolicyError) as caught:
-        parse(textwrap.dedent(text), host_cpus=host_cpus)
+        parse(textwrap.dedent(text), host_cpus=host_cpus, host_top=None)
     return list(caught.value.problems)
 
 
@@ -91,7 +91,7 @@ def test_no_file_means_the_default_policy(tmp_path: Path) -> None:
 
 def test_a_file_without_exclude_keeps_the_default_exclusions() -> None:
     # Covers: FR-POL-003, FR-POL-004, D37
-    policy = parse("version: 1\nread_only: [docs/]\n", host_cpus=4)
+    policy = parse("version: 1\nread_only: [docs/]\n", host_cpus=4, host_top=None)
     assert policy.exclude == DEFAULT_EXCLUDE
     assert policy.read_only == ("docs/",)
     assert policy.source == "file"
@@ -99,7 +99,7 @@ def test_a_file_without_exclude_keeps_the_default_exclusions() -> None:
 
 def test_an_empty_exclude_list_means_exactly_that() -> None:
     # Covers: FR-POL-003, D37
-    assert parse("version: 1\nexclude: []\n", host_cpus=4).exclude == ()
+    assert parse("version: 1\nexclude: []\n", host_cpus=4, host_top=None).exclude == ()
 
 
 def test_every_key_of_the_schema_is_read(tmp_path: Path) -> None:
@@ -129,7 +129,10 @@ def test_every_key_of_the_schema_is_read(tmp_path: Path) -> None:
 )
 def test_image_references_that_are_valid(image: str) -> None:
     # Covers: FR-POL-005 (sandbox.image)
-    assert parse(f"version: 1\nsandbox:\n  image: '{image}'\n", host_cpus=4).image == image
+    assert (
+        parse(f"version: 1\nsandbox:\n  image: '{image}'\n", host_cpus=4, host_top=None).image
+        == image
+    )
 
 
 # --- one row per validation rule (§ 1, § 2, § 7, § 8) -------------------------------------------
