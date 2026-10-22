@@ -290,7 +290,7 @@ captured outputs; the results went into the ADRs and specs.
   - Apply the defaults when the file or the `exclude` key is absent (POLICY_SPEC § 2, § 4, § 7).
 - **Acceptance:** a table-driven test for each rule in POLICY_SPEC § 2 and § 7.
 
-### [ ] T2.2 Pattern matcher
+### [x] T2.2 Pattern matcher
 - **Depends:** T2.1 · **Covers:** FR-POL-008, FR-POL-009
 - **Files:** `src/projectfence/policy/patterns.py`, tests
 - **Do:** implement POLICY_SPEC § 3: anchoring, a trailing `/`, `*`, `?`, `**`, the parent-folder

@@ -78,19 +78,30 @@ case-sensitive.
 | No `/` (apart from a trailing one) | Matches that name at any depth | `.env` matches `.env` and `api/.env` |
 | Contains `/` | Anchored to the project root | `config/production.json` |
 | Leading `/` | Anchored to the root (explicit) | `/Makefile` |
-| Trailing `/` | A folder and everything inside it | `secrets/` matches `secrets/a`, `x/secrets/b/c` |
-| `*` | Any characters except `/` | `*.pem` |
+| Trailing `/` | A folder and everything inside it, and also a file or symlink with that name | `secrets/` matches `secrets/a`, `x/secrets/b/c` and a file `secrets` |
+| `*` | Any characters except `/`, including none and a leading dot | `*.pem` matches `.server.pem` |
 | `?` | One character except `/` | `key?.txt` |
-| `**` | Any number of whole path segments | `docs/**/private.md` |
+| `**` | Any number (zero or more) of whole path segments | `docs/**/private.md` matches `docs/private.md` |
+
+Every other character is literal. A trailing `/` matches a file or symlink with that name too
+(owner decision, 2026-11-19): it fails closed, and the agent cannot put a file where an excluded
+folder is.
 
 Rejected patterns (FR-POL-009):
 - empty patterns;
 - absolute host paths, such as `/home/...` (a leading `/` means the project root, and such a
-  path does not exist there);
-- any `..` segment;
-- `!` negation;
-- character classes `[...]`;
-- backslashes.
+  path does not exist there). Rule (owner decision, 2026-11-19): a pattern with a leading `/` is
+  rejected when its first segment is the first segment of the project's real location, such as
+  `home` for a project under `/home/...`. So is `~` or a pattern that starts with `~/`. A
+  project folder with that name can still be selected without the leading `/`, as `home/**`;
+- any `..` segment, any `.` segment, and empty segments (`a//b`);
+- `!` negation (a leading `!`);
+- character classes `[...]` (any `[`);
+- backslashes;
+- `**` that is not a whole segment, such as `a**`.
+
+Paths are matched after `.` and `..` are resolved: the matcher accepts only normal paths
+relative to the project root and refuses anything else.
 
 **A folder matches when any of its parent folders matches.** If `secrets/` is excluded, nothing
 under it is ever copied, whatever other lists say.

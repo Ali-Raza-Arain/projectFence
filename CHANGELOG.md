@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The pattern matcher (T2.2): the pattern rules of POLICY_SPEC § 3. A path matches when it or
+  any parent folder matches. The policy loader now rejects bad patterns in `exclude`,
+  `read_only` and `include` with their lines: empty, `..`, `.` and empty segments, `!`, `[`,
+  backslashes, `**` inside a name, and host paths such as `/home/...` or `~/...`. Matching uses
+  no regular expressions, so a hostile pattern cannot make it take exponential time.
 - The policy loader (T2.1): reads `.projectfence.yaml` (a regular file of at most 64 KiB) with
   a safe loader, checks the version 1 schema (unknown keys, types, limits, image references),
   and reports every problem together with its key path and line (exit 3). Without a file, or
