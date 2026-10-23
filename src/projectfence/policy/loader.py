@@ -15,7 +15,8 @@
 
 Patterns in ``exclude``, ``read_only`` and ``include`` are checked with ``patterns.problem``
 (T2.2), each with its own line. The host-path rule needs the first segment of the project's real
-location (``host_top``). Domain names are checked by T2.3; here they only have to be text.
+location (``host_top``). Domain names in ``network.allow`` are checked and normalized with
+``domains`` (T2.3).
 """
 
 import os
@@ -27,7 +28,7 @@ from pathlib import Path
 import yaml
 
 from projectfence.errors import Category, ProjectFenceError
-from projectfence.policy import patterns
+from projectfence.policy import domains, patterns
 from projectfence.system.files import open_regular
 
 FILE_NAME = ".projectfence.yaml"
@@ -262,8 +263,8 @@ def _check(
 
         return check_section
 
-    def into(name: str) -> Callable[[yaml.Node, str], None]:
-        return lambda node, path: checker.text_list(node, path, lists[name])
+    def domain_list(node: yaml.Node, path: str) -> None:
+        checker.text_list(node, path, lists["allow"], domains.problem)
 
     def pattern_list(name: str) -> Callable[[yaml.Node, str], None]:
         def check(text: str) -> tuple[str, str] | None:
@@ -276,7 +277,7 @@ def _check(
         "exclude": pattern_list("exclude"),
         "read_only": pattern_list("read_only"),
         "include": pattern_list("include"),
-        "network": section({"allow": into("allow")}),
+        "network": section({"allow": domain_list}),
         "limits": section(
             {
                 "memory_mib": limit("memory_mib", 512, True),
@@ -299,7 +300,7 @@ def _check(
         exclude=tuple(lists["exclude"]) if "exclude" in present else DEFAULT_EXCLUDE,
         read_only=tuple(lists["read_only"]),
         include=tuple(lists["include"]),
-        allow=tuple(lists["allow"]),
+        allow=tuple(domains.normalize(name) for name in lists["allow"]),
         limits=Limits(
             memory_mib=whole_limits.get("memory_mib", Limits.memory_mib),
             cpus=cpus[0] if cpus else Limits.cpus,

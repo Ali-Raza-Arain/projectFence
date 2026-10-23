@@ -1,4 +1,5 @@
-"""The project policy (POLICY_SPEC). T2.1: the model and the loader. T2.2: the patterns."""
+"""The project policy (POLICY_SPEC). T2.1: the model and the loader. T2.2: the patterns.
+T2.3: the domain names in ``network.allow`` (``domains``)."""
 
 from projectfence.policy.loader import (
     DEFAULT_EXCLUDE,
