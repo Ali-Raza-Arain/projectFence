@@ -298,7 +298,7 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** every example in POLICY_SPEC § 3, plus edge cases (dotfiles, deep paths, names
   with spaces).
 
-### [ ] T2.3 Domain validation
+### [x] T2.3 Domain validation
 - **Depends:** T2.1 · **Covers:** FR-POL-004 (network), FR-NET-003 (data)
 - **Files:** `src/projectfence/policy/domains.py`, tests
 - **Do:** implement POLICY_SPEC § 6.

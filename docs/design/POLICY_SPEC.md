@@ -153,9 +153,13 @@ a read-only pattern. Submodule content counts as read-only (D38).
     but not the bare domain.
 - **Rejected forms:**
   - a scheme, port or path;
-  - IP addresses, because direct IP connections are always blocked (FR-NET-004);
+  - IP addresses, because direct IP connections are always blocked (FR-NET-004). This includes
+    bracketed IPv6 and short or hex IPv4 forms such as `127.1` and `0x7f000001`: the last label
+    must start with a letter, as every top-level domain does;
   - `*` anywhere other than the leading `*.`;
-  - names that are not valid DNS labels.
+  - names that are not valid DNS labels: each label has 1 to 63 characters from `a-z`, `0-9` and
+    `-`, and does not start or end with `-`; the whole name has at most 253 characters;
+  - non-ASCII names. Write an international name in its ASCII form (`xn--…`).
 - **Normalization:** names are lowercased, and a trailing dot is removed.
 
 ## 7. Validation messages (FR-POL-005)

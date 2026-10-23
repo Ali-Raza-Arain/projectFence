@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Domain validation (T2.3): the policy loader checks every name in `network.allow` with the rules
+  of POLICY_SPEC § 6 and stores it lowercased, without a trailing dot. Accepted: host names and
+  a leading `*.`. Rejected, with their lines: schemes, ports, paths, IP addresses (also `[::1]`,
+  `127.1` and `0x7f000001`), `*` anywhere else, invalid labels, names over 253 characters, and
+  non-ASCII names. The gateway that enforces the list comes later (M3).
 - The pattern matcher (T2.2): the pattern rules of POLICY_SPEC § 3. A path matches when it or
   any parent folder matches. The policy loader now rejects bad patterns in `exclude`,
   `read_only` and `include` with their lines: empty, `..`, `.` and empty segments, `!`, `[`,
