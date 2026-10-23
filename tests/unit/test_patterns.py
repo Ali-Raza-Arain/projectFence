@@ -252,9 +252,13 @@ def test_loader_reports_bad_patterns_with_lines() -> None:
 
 
 # Covers: FR-POL-009
-def test_loader_does_not_check_domains_as_patterns() -> None:
-    policy = parse("version: 1\nnetwork:\n  allow: ['a//b']\n", host_cpus=4, host_top=None)
-    assert policy.allow == ("a//b",)  # domain rules come with T2.3
+def test_loader_checks_domains_with_the_domain_rules_not_the_pattern_rules() -> None:
+    # Covers: FR-POL-004 (part)
+    with pytest.raises(PolicyError) as caught:
+        parse("version: 1\nnetwork:\n  allow: ['a//b']\n", host_cpus=4, host_top=None)
+    assert caught.value.reports()[0][0].endswith("domain may not contain a path ('/')")
+    policy = parse("version: 1\nnetwork:\n  allow: ['*.Example.com']\n", host_cpus=4, host_top=None)
+    assert policy.allow == ("*.example.com",)
 
 
 # Covers: FR-POL-009
