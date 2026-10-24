@@ -304,7 +304,7 @@ captured outputs; the results went into the ADRs and specs.
 - **Do:** implement POLICY_SPEC § 6.
 - **Acceptance:** tests for accepted forms, rejected forms and normalization.
 
-### [ ] T2.4 `init` command
+### [x] T2.4 `init` command
 - **Depends:** T1.4, T2.1 · **Covers:** FR-POL-001, FR-POL-002
 - **Files:** `src/projectfence/cli/`, tests
 - **Do:** implement CLI_SPEC § 3.1.

@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The first command, `projectfence init` (T2.4): creates `.projectfence.yaml` in the project
+  root (the top of the git repository) with the default rules and comments, and prints its path
+  and the next step. It never overwrites: if anything is already there, even a symlink or a
+  folder, nothing is written and the exit code is 7. Outside a git repository, the exit code is
+  4.
 - Domain validation (T2.3): the policy loader checks every name in `network.allow` with the rules
   of POLICY_SPEC § 6 and stores it lowercased, without a trailing dot. Accepted: host names and
   a leading `*.`. Rejected, with their lines: schemes, ports, paths, IP addresses (also `[::1]`,

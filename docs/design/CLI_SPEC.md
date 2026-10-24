@@ -4,7 +4,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
 [architecture](../architecture/ARCHITECTURE.md), owner decisions D33–D36
 
-> Nothing here is implemented yet. This is the target command-line contract.
+> Implemented so far: `init` (§ 3.1, T2.4). Everything else is the target command-line contract.
 
 ## 1. Conventions
 
@@ -95,8 +95,14 @@ Creates `.projectfence.yaml` in the project root with the defaults from POLICY_S
 
 - If the file already exists, nothing is written: exit 7 with
   `fix: edit the existing file, or delete it first` (FR-POL-002).
-- On success, prints the path, then:
+- On success, prints the path (relative to the current folder) on stdout, then:
   `Review the file, then commit it so the rules travel with the project.`
+- Anything in the file's place counts as existing, even a symlink or a folder. A symlink is
+  never followed (T2.4).
+- The file is an ordinary project file: its mode follows the umask, like any file the user
+  creates, because it is meant to be committed (T2.4).
+- If the file cannot be written, for example in a read-only folder, the result is exit 4, and
+  a half-written file is removed (T2.4).
 
 ### 3.2 `check [--files]`
 
