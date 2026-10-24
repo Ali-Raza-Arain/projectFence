@@ -14,6 +14,7 @@ from typing import NoReturn
 
 from projectfence import __version__
 from projectfence.cli.crash import describe_exception, write_crash_log
+from projectfence.cli.init_command import INIT
 from projectfence.cli.registry import HANDLER_KEY, Command, add_commands
 from projectfence.cli.text import one_line
 from projectfence.errors import (
@@ -32,8 +33,8 @@ DESCRIPTION = "Run Claude Code on a protected copy of your project."
 NOTHING_YET = "In development: no commands are implemented yet."
 HELP_FIX = "run 'projectfence --help' to see the usage"
 
-# The implemented commands, in the order --help lists them. Empty until the first one lands.
-COMMANDS: list[Command] = []
+# The implemented commands, in the order --help lists them.
+COMMANDS: list[Command] = [INIT]
 
 
 class _Parser(argparse.ArgumentParser):

@@ -7,6 +7,7 @@ Private folders and files (TH-24):
   whatever the umask. An existing ``base`` keeps its mode, because it is usually a folder such as
   ``~/.local/state`` that other programs share.
 - ``create_private_file`` makes a new file with ``O_EXCL | O_NOFOLLOW`` and forces 0600.
+- ``create_new`` makes a new, ordinary (umask) file and never overwrites anything (T2.4).
 - ``write_atomic`` writes a private file through a temporary file in the same folder, ``fsync``
   and a rename, so a reader sees the old record or the new one, never half of one. A symlink at
   the target name is replaced, never followed.
@@ -196,6 +197,40 @@ def write_atomic(dir_fd: int, name: str, data: bytes) -> None:
             os.unlink(temp, dir_fd=dir_fd)
         raise
     os.fsync(dir_fd)  # make the rename itself durable
+
+
+SHARED_FILE_MODE = 0o666  # before the umask: an ordinary project file, meant to be committed
+
+
+def create_new(root: StrPath, name: str, data: bytes) -> None:
+    """Create the new regular file ``root/name`` holding ``data`` (T2.4, FR-POL-002).
+
+    - Never overwrites: ``O_EXCL`` fails with ``FileExistsError`` if ``name`` exists as anything,
+      even a dangling symlink, which is never followed.
+    - ``root`` itself is opened with ``O_NOFOLLOW``, so a symlink in its place is refused.
+    - The mode is ``SHARED_FILE_MODE`` less the umask, like any file the user creates.
+    - If writing fails, the half-written file is removed, but only if ``name`` is still the file
+      this call created.
+    """
+    _check_name(name)
+    dir_fd = os.open(root, _DIR_FLAGS)
+    try:
+        fd = os.open(name, _NEW_FILE_FLAGS, SHARED_FILE_MODE, dir_fd=dir_fd)
+        try:
+            created = os.fstat(fd)
+            write_all(fd, data)
+            os.fsync(fd)
+        except BaseException:
+            os.close(fd)
+            with contextlib.suppress(OSError):
+                now = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+                if (now.st_dev, now.st_ino) == (created.st_dev, created.st_ino):
+                    os.unlink(name, dir_fd=dir_fd)
+            raise
+        os.close(fd)
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
 
 
 def open_regular(root: StrPath, relpath: str) -> int:
