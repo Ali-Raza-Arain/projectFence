@@ -509,3 +509,28 @@ def test_scan_stops_if_a_folder_is_swapped_under_it(
     if replace == "folder":
         assert caught.value.errno == errno.ESTALE
     assert _open_fds() == before
+
+
+# --- create_new (T2.4) ----------------------------------------------------------------------------
+
+
+def test_create_new_writes_a_new_file_and_never_overwrites(tmp_path: Path) -> None:
+    # Covers: FR-POL-002 (helper)
+    files.create_new(tmp_path, "new.txt", b"data")
+    assert (tmp_path / "new.txt").read_bytes() == b"data"
+    with pytest.raises(FileExistsError):
+        files.create_new(tmp_path, "new.txt", b"other")
+    assert (tmp_path / "new.txt").read_bytes() == b"data"
+
+
+def test_create_new_refuses_a_symlinked_root_and_bad_names(tmp_path: Path) -> None:
+    # Covers: FR-POL-002 (helper)
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "link").symlink_to(real)
+    with pytest.raises(OSError):
+        files.create_new(tmp_path / "link", "new.txt", b"data")
+    assert list(real.iterdir()) == []
+    for bad in ("", ".", "..", "a/b"):
+        with pytest.raises(ValueError):
+            files.create_new(real, bad, b"data")

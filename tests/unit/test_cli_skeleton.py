@@ -44,8 +44,11 @@ def _fake_command(calls: list[argparse.Namespace], code: int = ExitCode.OK) -> C
 # --- Registry ------------------------------------------------------------------------------------
 
 
-def test_help_lists_no_command_while_none_exists(capsys: pytest.CaptureFixture[str]) -> None:
+def test_help_lists_no_command_while_none_exists(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     # Covers: CLI_SPEC § 1, NFR-DOC-001
+    monkeypatch.setattr(cli, "COMMANDS", [])
     assert main(["--help"]) == ExitCode.OK
     out = " ".join(capsys.readouterr().out.split())
     assert "no commands are implemented yet" in out
