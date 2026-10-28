@@ -41,6 +41,7 @@ class Origin(enum.Enum):
     TRACKED = "tracked"
     UNTRACKED = "untracked"  # not ignored
     SUBMODULE = "submodule"  # tracked by a submodule: copied read-only (D38)
+    IGNORED = "ignored"  # gitignored, but matched by ``include`` (T2.6)
 
 
 class Kind(enum.Enum):
@@ -70,6 +71,8 @@ class WarningKind(enum.Enum):
     SUBMODULE_EMPTY = "submodule-empty"
     NESTED = "nested"
     OUTSIDE_LINK = "outside-link"
+    EXCLUDED_LINK = "excluded-link"  # T2.6, from the copy plan
+    GIT_LINK = "git-link"  # T2.6, from the copy plan (owner decision 2026-12-04)
     LFS = "lfs"
     SPECIAL = "special"
 
@@ -97,6 +100,10 @@ class ProjectWarning:
                 )
             case WarningKind.OUTSIDE_LINK:
                 return f"symlink {self.path} points outside the project and is not copied"
+            case WarningKind.EXCLUDED_LINK:
+                return f"symlink {self.path} points to an excluded file and is not copied"
+            case WarningKind.GIT_LINK:
+                return f"symlink {self.path} points into .git and is not copied"
             case WarningKind.LFS:
                 files = "file is" if self.count == 1 else "files are"
                 return f"{self.count} Git LFS {files} copied as checked out"
@@ -276,6 +283,27 @@ def _outside(root: Path, path: str, target: str) -> bool:
 # --- The inspection -------------------------------------------------------------------------------
 
 
+def describe(
+    root: Path,
+    paths: list[str],
+    origin: Origin,
+    lfs: set[str] | frozenset[str] = frozenset(),
+    *,
+    disk: "_Disk | None" = None,
+) -> list[Item]:
+    """Look at ``paths`` (normal, relative, from git) on disk and describe each as an ``Item``.
+
+    The copy plan uses it for ignored files that ``include`` asks for (T2.6).
+    """
+    disk = disk if disk is not None else _Disk(root)
+    items = []
+    for path in paths:
+        kind, target = disk.look(_check_path(path))
+        outside = kind is Kind.SYMLINK and target is not None and _outside(root, path, target)
+        items.append(Item(path, origin, kind, target, outside, path in lfs and kind is Kind.FILE))
+    return items
+
+
 def _git(
     root: Path, args: list[str], data: bytes | None = None, *, neutralize: bool = False
 ) -> bytes:
@@ -319,18 +347,11 @@ def inspect(root: Path) -> Project:
     )
 
     disk = _Disk(root)
-    items: list[Item] = []
-    for origin, paths in (
-        (Origin.TRACKED, tracked),
-        (Origin.UNTRACKED, untracked),
-        (Origin.SUBMODULE, in_submodule),
-    ):
-        for path in paths:
-            kind, target = disk.look(path)
-            outside = kind is Kind.SYMLINK and target is not None and _outside(root, path, target)
-            items.append(
-                Item(path, origin, kind, target, outside, path in lfs and kind is Kind.FILE)
-            )
+    items = [
+        *describe(root, tracked, Origin.TRACKED, lfs, disk=disk),
+        *describe(root, untracked, Origin.UNTRACKED, lfs, disk=disk),
+        *describe(root, in_submodule, Origin.SUBMODULE, disk=disk),
+    ]
     items.sort(key=lambda item: os.fsencode(item.path))
     return Project(
         root=root,

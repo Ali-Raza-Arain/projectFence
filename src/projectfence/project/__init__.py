@@ -8,6 +8,7 @@ from projectfence.project.inspect import (
     Project,
     ProjectWarning,
     WarningKind,
+    describe,
     inspect,
 )
 from projectfence.project.root import current_folder, find_root
@@ -20,6 +21,7 @@ __all__ = [
     "ProjectWarning",
     "WarningKind",
     "current_folder",
+    "describe",
     "find_root",
     "inspect",
 ]
