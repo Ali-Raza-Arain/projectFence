@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The project inspector (T2.5), not yet used by a command: lists the tracked, untracked and
+  ignored files of the project through hardened git (NUL-separated, so any name is read
+  exactly), looks at each path without following links, and finds what SESSION_SPEC § 4 warns
+  about: uncommitted changes, submodules (also ones not checked out), separate git repositories
+  inside the project (not copied, D64), symlinks that point outside (absolute targets and targets
+  that climb above the root always count), Git LFS files and special files. `git status` runs
+  with the repository's attributes neutralized, so no filter program from its config runs.
 - The first command, `projectfence init` (T2.4): creates `.projectfence.yaml` in the project
   root (the top of the git repository) with the default rules and comments, and prints its path
   and the next step. It never overwrites: if anything is already there, even a symlink or a

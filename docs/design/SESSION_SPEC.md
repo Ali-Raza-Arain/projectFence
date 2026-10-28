@@ -83,12 +83,14 @@ has started, the workspace is always kept, whatever happens next (N1).
 
 | Item | How it is handled | Warning text (shape) |
 |---|---|---|
-| Uncommitted changes in the original | Copied as they are. The baseline includes them, so the change set holds only the agent's changes | `the project has uncommitted changes; the copy includes them as they are` |
+| Uncommitted changes in the original (staged, unstaged, or untracked files git does not ignore) | Copied as they are. The baseline includes them, so the change set holds only the agent's changes | `the project has uncommitted changes; the copy includes them as they are` |
 | Submodule | (D38) Its checked-out files are copied **read-only**, without its `.git`. Changes inside it are refused at apply. Policy exclusions still apply inside it | `submodule <path> is copied read-only` |
-| Symlink whose target is outside the project | Not copied (FR-WS-005) | `symlink <path> points outside the project and is not copied` |
+| Submodule that is not checked out | Nothing to copy (T2.5) | `submodule <path> is not checked out; nothing of it is copied` |
+| Separate git repository inside the project (not a submodule; git lists it only as `<path>/`) | Not copied (D64). An ignored one is not named, unless `include` asks for it | `<path> is a separate git repository inside the project and is not copied` |
+| Symlink whose target is outside the project. An absolute target always counts, and so does a relative one that climbs above the root as written (`../proj/a`), because in the workspace the root has another name (T2.5) | Not copied (FR-WS-005) | `symlink <path> points outside the project and is not copied` |
 | Symlink to an excluded file | Not copied | `symlink <path> points to an excluded file and is not copied` |
 | Git LFS file | Its checked-out content is copied. A change shows as binary in review | `<n> Git LFS files are copied as checked out` |
-| Device, FIFO or socket | Not copied | `<path> is a special file and is not copied` |
+| Device, FIFO or socket (git never lists an untracked one, so only a tracked path that became one is named) | Not copied | `<path> is a special file and is not copied` |
 | Empty folder | Not copied; git does not track it | none |
 
 ## 5. Host-code files (FR-REV-004)

@@ -311,7 +311,7 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** creates the default file. An existing file gives exit 7 and stays untouched.
   Golden output.
 
-### [ ] T2.5 Project inspector
+### [x] T2.5 Project inspector
 - **Depends:** T1.5 · **Covers:** FR-WS-001, FR-WS-009, FR-WS-010
 - **Files:** `src/projectfence/project/`, `tests/fixtures/captured/git-<version>/`, tests
 - **Do:**
