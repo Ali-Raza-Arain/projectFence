@@ -323,7 +323,7 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** builder-made repositories give the exact lists and warnings. A folder outside
   any repository gives exit 4.
 
-### [ ] T2.6 Copy plan
+### [x] T2.6 Copy plan
 - **Depends:** T2.2, T2.5 · **Covers:** FR-POL-008, FR-POL-010, FR-WS-003; D38
 - **Files:** `src/projectfence/workspace/plan.py`, tests
 - **Do:**

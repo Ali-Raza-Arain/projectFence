@@ -88,10 +88,16 @@ has started, the workspace is always kept, whatever happens next (N1).
 | Submodule that is not checked out | Nothing to copy (T2.5) | `submodule <path> is not checked out; nothing of it is copied` |
 | Separate git repository inside the project (not a submodule; git lists it only as `<path>/`) | Not copied (D64). An ignored one is not named, unless `include` asks for it | `<path> is a separate git repository inside the project and is not copied` |
 | Symlink whose target is outside the project. An absolute target always counts, and so does a relative one that climbs above the root as written (`../proj/a`), because in the workspace the root has another name (T2.5) | Not copied (FR-WS-005) | `symlink <path> points outside the project and is not copied` |
-| Symlink to an excluded file | Not copied | `symlink <path> points to an excluded file and is not copied` |
+| Symlink to an excluded file, or to the policy file | Not copied. The target is read as text, one step: a link to another skipped link just dangles in the workspace (T2.6) | `symlink <path> points to an excluded file and is not copied` |
+| Symlink into `.git` (such as `cfg -> .git/config`) | Not copied: in the workspace `.git` is the agent's new repository (owner decision 2026-12-04, T2.6) | `symlink <path> points into .git and is not copied` |
+| Tracked file deleted from disk | Nothing to copy; the uncommitted-changes warning covers it (owner decision 2026-12-04) | none |
 | Git LFS file | Its checked-out content is copied. A change shows as binary in review | `<n> Git LFS files are copied as checked out` |
 | Device, FIFO or socket (git never lists an untracked one, so only a tracked path that became one is named) | Not copied | `<path> is a special file and is not copied` |
 | Empty folder | Not copied; git does not track it | none |
+
+An excluded item gets no warning of its own, whatever it is: exclusion wins, silently, and
+`check --files` lists it (owner decision 2026-12-04, T2.6). The LFS count counts only copied
+files. The copy plan (`workspace/plan.py`) gives the warnings that `run` prints.
 
 ## 5. Host-code files (FR-REV-004)
 

@@ -138,7 +138,10 @@ For each file in the project:
    file is a candidate only if it matches `include`.
 3. **Matches `exclude`** (the file or any parent folder): not copied. This rule wins over
    everything else.
-4. **Matches `read_only`:** copied, and read-only inside the sandbox.
+   Then the items SESSION_SPEC § 4 does not copy are skipped: deleted files, special files, and
+   symlinks that point outside, into `.git`, or to an excluded path (T2.6).
+4. **Matches `read_only`:** copied, and read-only inside the sandbox. Submodule content is
+   read-only too (D38).
 5. **Otherwise:** copied, and writable (D18).
 
 **At apply time, the same patterns are used against the change set.** A change to any path that

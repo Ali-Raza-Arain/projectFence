@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The copy plan (T2.6), not yet used by a command: decides for every candidate whether it is
+  copied writable, copied read-only, or skipped with a reason, in the order of POLICY_SPEC § 5.
+  The policy file is never copied; `exclude` wins over everything, silently; gitignored files
+  count only when `include` asks for them; submodule content is read-only. Symlinks into `.git`
+  or to an excluded file are skipped and warned. The plan gives the warnings `run` will print.
 - The project inspector (T2.5), not yet used by a command: lists the tracked, untracked and
   ignored files of the project through hardened git (NUL-separated, so any name is read
   exactly), looks at each path without following links, and finds what SESSION_SPEC § 4 warns
