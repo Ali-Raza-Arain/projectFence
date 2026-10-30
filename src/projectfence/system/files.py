@@ -13,7 +13,7 @@ Private folders and files (TH-24):
   the target name is replaced, never followed.
 
 Reading a hostile tree (golden rule 3):
-- ``open_regular`` and ``read_regular`` walk a relative path one name at a time with
+- ``open_regular``, ``read_regular`` and ``read_link`` walk a relative path one name at a time with
   ``O_NOFOLLOW``. A symlink anywhere on the way, a ``..`` segment, or a final item that is not a
   regular file is refused. FIFOs are never opened, so a planted FIFO cannot hang the host.
 - ``scan`` lists a tree without following links. Each item is a regular file, a folder, a
@@ -256,6 +256,24 @@ def open_regular(root: StrPath, relpath: str) -> int:
         os.close(file_fd)
         raise
     return file_fd
+
+
+def read_link(root: StrPath, relpath: str) -> str:
+    """The target of the symlink ``root/relpath``, as text, following no link on the way (T2.7).
+
+    A parent that is a symlink fails (``ELOOP`` or ``ENOTDIR``); a final item that is not a
+    symlink fails with ``EINVAL``.
+    """
+    parts = _components(relpath)
+    fd = os.open(root, _DIR_FLAGS)
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        return os.readlink(parts[-1], dir_fd=fd)
+    finally:
+        os.close(fd)
 
 
 def read_regular(root: StrPath, relpath: str) -> bytes:

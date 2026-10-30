@@ -73,6 +73,7 @@ class WarningKind(enum.Enum):
     OUTSIDE_LINK = "outside-link"
     EXCLUDED_LINK = "excluded-link"  # T2.6, from the copy plan
     GIT_LINK = "git-link"  # T2.6, from the copy plan (owner decision 2026-12-04)
+    HARD_LINK = "hard-link"  # T2.7, from the copier (owner decision 2026-12-04)
     LFS = "lfs"
     SPECIAL = "special"
 
@@ -104,6 +105,8 @@ class ProjectWarning:
                 return f"symlink {self.path} points to an excluded file and is not copied"
             case WarningKind.GIT_LINK:
                 return f"symlink {self.path} points into .git and is not copied"
+            case WarningKind.HARD_LINK:
+                return f"{self.path} is a hard link to a file that is not copied, and is not copied"
             case WarningKind.LFS:
                 files = "file is" if self.count == 1 else "files are"
                 return f"{self.count} Git LFS {files} copied as checked out"
