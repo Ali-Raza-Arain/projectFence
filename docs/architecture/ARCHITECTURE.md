@@ -140,13 +140,21 @@ Dependencies point downward only:
 2. `policy` removes excluded paths and the policy file. It adds ignored files that match the
    include list, unless they are excluded.
 3. `workspace` copies each file without following links:
-   - **Regular files:** content and executable bit.
+   - **Regular files:** content and executable bit: mode 0755 if the owner may run the
+     original, else 0644. Folders inside the workspace are 0755; the session folder and
+     `workspace/` are 0700 (owner decision 2026-12-04, T2.7).
    - **Symlinks:** copied as links only if the target resolves inside the project and is not
      excluded. Otherwise they are skipped and reported.
-   - **Hardlinks:** become independent files.
+   - **Hardlinks:** become independent files. A file with a name outside the copy set (more
+     links than copied names, such as a second name of an excluded `.env`) is not copied, and
+     is reported (FR-WS-011, owner decision 2026-12-04, T2.7).
+   - **The project changes during the copy** (a planned file gone, a link or folder now, or a
+     link target changed): the copy stops with exit 4 and the session folder is removed. An
+     unreadable file stops it too, naming the file (exit 4); a write failure is exit 5 (T2.7).
    - **Other file types** (devices, FIFOs, sockets): skipped and reported.
 
-   Each copied file's fingerprint is recorded.
+   Each copied file's fingerprint is recorded: the SHA-256 of exactly the bytes copied, with the
+   original's mode, or the target for a symlink, in `fingerprints` (JSON, 0600).
 4. `workspace` creates:
    - the trusted baseline from the copied tree, in `baseline/`;
    - a separate, fresh git repository inside `workspace/` with one baseline commit, for the

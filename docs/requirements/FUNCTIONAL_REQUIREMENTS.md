@@ -63,7 +63,7 @@ document says *what* must happen, not the syntax.
 | ID | Level | Requirement | Source |
 |---|---|---|---|
 | FR-WS-001 | MUST | The project must be a git repository. Its top-level folder is the project root. Otherwise the session does not start, and the message says why | K1, D19 |
-| FR-WS-002 | MUST | Each session's workspace is created in the user's XDG data folder (`$XDG_DATA_HOME`, by default `~/.local/share`). It is never in `/tmp` and never inside the original project | D20 |
+| FR-WS-002 | MUST | Each session's workspace is created in the user's XDG data folder (`$XDG_DATA_HOME`, by default `~/.local/share`). It is never in `/tmp` and never inside the original project. ProjectFence never picks `/tmp` or a temporary folder itself; an `XDG_DATA_HOME` the user sets is respected (owner decision 2026-12-04, T2.7) | D20 |
 | FR-WS-003 | MUST | The copy contains tracked files, and untracked files that git does not ignore, minus excluded paths. Gitignored files are copied only if they match the include list and are not excluded | K1, D19, D26 |
 | FR-WS-004 | MUST NOT | The original `.git` folder is never copied | D27 |
 | FR-WS-005 | MUST NOT | The copy never creates a symbolic or hard link whose target is outside the workspace. A symlink whose target is outside the project is not copied; it is reported (FR-WS-010) | K3, K13 |

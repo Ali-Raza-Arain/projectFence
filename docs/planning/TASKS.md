@@ -333,7 +333,7 @@ captured outputs; the results went into the ADRs and specs.
   - Ignored files are copied only when included (POLICY_SPEC § 5).
 - **Acceptance:** table tests cover every rule in POLICY_SPEC § 5 and SESSION_SPEC § 4.
 
-### [ ] T2.7 Copier and fingerprints
+### [x] T2.7 Copier and fingerprints
 - **Depends:** T2.6, T1.6 · **Covers:** FR-WS-002, FR-WS-005, FR-WS-006, FR-WS-008, FR-WS-011
 - **Files:** `src/projectfence/workspace/copy.py`, tests
 - **Do:**

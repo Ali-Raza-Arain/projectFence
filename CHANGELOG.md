@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The copier (T2.7), not yet used by a command: creates the session folder
+  (`$XDG_DATA_HOME/projectfence/sessions/<id>/`, 0700) and copies the plan into `workspace/`
+  without following links: file contents with the executable bit, symlinks as their planned
+  target. A file that is also a hard link to a name that is not copied (such as an excluded
+  `.env`) is skipped and warned. If the project changes during the copy, the copy stops (exit
+  4) and the half-made folder is removed. SHA-256 fingerprints of the copied files are written
+  to `fingerprints` (0600).
 - The copy plan (T2.6), not yet used by a command: decides for every candidate whether it is
   copied writable, copied read-only, or skipped with a reason, in the order of POLICY_SPEC § 5.
   The policy file is never copied; `exclude` wins over everything, silently; gitignored files

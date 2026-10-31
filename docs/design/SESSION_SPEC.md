@@ -90,6 +90,7 @@ has started, the workspace is always kept, whatever happens next (N1).
 | Symlink whose target is outside the project. An absolute target always counts, and so does a relative one that climbs above the root as written (`../proj/a`), because in the workspace the root has another name (T2.5) | Not copied (FR-WS-005) | `symlink <path> points outside the project and is not copied` |
 | Symlink to an excluded file, or to the policy file | Not copied. The target is read as text, one step: a link to another skipped link just dangles in the workspace (T2.6) | `symlink <path> points to an excluded file and is not copied` |
 | Symlink into `.git` (such as `cfg -> .git/config`) | Not copied: in the workspace `.git` is the agent's new repository (owner decision 2026-12-04, T2.6) | `symlink <path> points into .git and is not copied` |
+| File with a hard link whose other name is not copied (excluded, ignored, or outside the project) | Not copied, so excluded content never appears under another name (FR-WS-011, owner decision 2026-12-04, T2.7) | `<path> is a hard link to a file that is not copied, and is not copied` |
 | Tracked file deleted from disk | Nothing to copy; the uncommitted-changes warning covers it (owner decision 2026-12-04) | none |
 | Git LFS file | Its checked-out content is copied. A change shows as binary in review | `<n> Git LFS files are copied as checked out` |
 | Device, FIFO or socket (git never lists an untracked one, so only a tracked path that became one is named) | Not copied | `<path> is a special file and is not copied` |
