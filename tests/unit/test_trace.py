@@ -104,4 +104,5 @@ def test_this_repository_has_no_unknown_tags_and_known_coverage() -> None:
     assert found.unknown == {}, "a test names an ID the docs do not define"
     assert len(found.mandatory) >= 100 and len(found.threats) >= 25
     assert "NFR-SEC-004" in found.full  # the no-shell build check (T1.5)
-    assert "FR-WS-005" in found.partial  # only the helper so far (T1.6)
+    assert "FR-WS-005" in found.full  # the copier (T2.7); only a helper until then
+    assert "FR-REV-007" in found.partial  # only the escaping helper so far (T1.6)
