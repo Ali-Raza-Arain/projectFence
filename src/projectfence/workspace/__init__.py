@@ -1,5 +1,12 @@
-"""The workspace (ARCHITECTURE § 4.3). T2.6: the copy plan. T2.7: the copier and fingerprints."""
+"""The workspace (ARCHITECTURE § 4.3). T2.6: the copy plan. T2.7: the copier and fingerprints.
+T2.8: the trusted baseline and the agent repository."""
 
+from projectfence.workspace.baseline import (
+    baseline_git,
+    create_agent_repository,
+    create_baseline,
+    create_repositories,
+)
 from projectfence.workspace.copy import (
     Fingerprint,
     Workspace,
@@ -18,7 +25,11 @@ __all__ = [
     "Plan",
     "Reason",
     "Workspace",
+    "baseline_git",
     "copy_files",
+    "create_agent_repository",
+    "create_baseline",
+    "create_repositories",
     "create_session_folder",
     "create_workspace",
     "make_plan",

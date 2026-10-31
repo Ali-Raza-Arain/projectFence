@@ -48,6 +48,9 @@ HARDENED_CONFIG: tuple[str, ...] = (
 _DIFF_FAMILY = frozenset({"diff", "log", "show"})
 _DIFF_GUARDS = ("--no-ext-diff", "--no-textconv")
 
+_PROTECTED = ("core.", "protocol.", "gc.", "maintenance.")
+_PROTECTED_NAMES = frozenset(s.split("=", 1)[0].lower() for s in HARDENED_CONFIG)
+
 HARDENED_ENV: dict[str, str] = {
     "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -68,14 +71,26 @@ def git(
     work_tree: str | Path | None = None,
     index_file: str | Path | None = None,
     neutralize_attributes: bool = False,
+    config: Sequence[str] = (),
     input: bytes | None = None,
     timeout: float = DEFAULT_TIMEOUT,
     check: bool = True,
     category: Category = Category.ENVIRONMENT,
 ) -> Result:
-    """Run ``git <args>`` hardened. See the module docstring for what that means."""
+    """Run ``git <args>`` hardened. See the module docstring for what that means.
+
+    ``config`` adds ``-c name=value`` settings after the hardened ones, such as a commit identity
+    (T2.8). A setting may not name ``core.*``, ``protocol.*``, ``gc.*`` or ``maintenance.*``, so
+    the hardening can never be undone through it.
+    """
     if isinstance(args, str | bytes) or not args:
         raise TypeError("git() needs a non-empty list of arguments")
+    if isinstance(config, str | bytes):
+        raise TypeError("config is a list of name=value settings")
+    for setting in config:
+        name = setting.split("=", 1)[0].lower()
+        if "=" not in setting or name.startswith(_PROTECTED) or name in _PROTECTED_NAMES:
+            raise ValueError("config may not change a hardened setting")
     if neutralize_attributes and args[0] == "apply":
         raise ValueError("never set GIT_ATTR_SOURCE for 'git apply' (it crashes on git 2.43)")
     env = dict(HARDENED_ENV)
@@ -84,7 +99,7 @@ def git(
     if neutralize_attributes:
         env["GIT_ATTR_SOURCE"] = EMPTY_TREE
     command = ["git", "--no-pager"]
-    for setting in HARDENED_CONFIG:
+    for setting in (*HARDENED_CONFIG, *config):
         command += ["-c", setting]
     if git_dir is not None:
         command.append(f"--git-dir={git_dir}")
