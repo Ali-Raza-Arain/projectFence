@@ -346,7 +346,7 @@ captured outputs; the results went into the ADRs and specs.
   - No excluded file is reachable under any path, including through a link (TH-02 at copy level).
   - The fingerprints match.
 
-### [ ] T2.8 Trusted baseline and agent repository
+### [x] T2.8 Trusted baseline and agent repository
 - **Depends:** T2.7, T1.5 · **Covers:** FR-WS-004, FR-WS-007, TH-03; ADR-0004
 - **Files:** `src/projectfence/workspace/baseline.py`, tests
 - **Do:** following the T0.6 recipe:

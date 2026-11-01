@@ -159,6 +159,13 @@ Dependencies point downward only:
    - the trusted baseline from the copied tree, in `baseline/`;
    - a separate, fresh git repository inside `workspace/` with one baseline commit, for the
      agent to use. The original `.git` is never copied (D27).
+
+   Both: `init --template=` (no hook samples), `add --all --force` (the copied `.gitignore`
+   must not leave out included files), branch `main`, first commit by
+   `ProjectFence <projectfence@localhost.invalid>`. The agent repository's config names the
+   agent `Claude <claude@projectfence.invalid>` for its own commits. The baseline is always used
+   with the workspace's attributes neutralized and its `.git` never read (owner decisions
+   2026-12-04, T2.8).
 5. Read-only paths are passed to the runtime and mounted read-only (§ 5).
 
 ## 5. Sandbox runtime: rootless Podman (ADR-0010)

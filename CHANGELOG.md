@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The trusted baseline and the agent repository (T2.8), not yet used by a command:
+  `<session>/baseline/` is ProjectFence's own git folder holding the copied tree, used with the
+  workspace's attributes neutralized and its `.git` never read; `workspace/.git` is a fresh
+  repository with one commit on `main`. No history of the original is copied. `git()` gained a
+  `config=` option that refuses any `core.*`, `protocol.*`, `gc.*`, `maintenance.*` or other
+  hardened setting.
 - The copier (T2.7), not yet used by a command: creates the session folder
   (`$XDG_DATA_HOME/projectfence/sessions/<id>/`, 0700) and copies the plan into `workspace/`
   without following links: file contents with the executable bit, symlinks as their planned
