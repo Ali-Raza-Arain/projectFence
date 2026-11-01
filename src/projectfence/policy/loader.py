@@ -19,10 +19,11 @@ location (``host_top``). Domain names in ``network.allow`` are checked and norma
 ``domains`` (T2.3).
 """
 
+import hashlib
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -71,6 +72,9 @@ class Policy:
     image: str | None = None
     source: str = "defaults"  # "file" or "defaults" (the audit event policy.loaded)
     version: int = 1
+    # The SHA-256 (hex) of the exact bytes that were parsed; None for the defaults. Approval
+    # (FR-POL-011) is checked and stored against it, so what is approved is what is used.
+    digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -376,4 +380,5 @@ def load(project_root: Path, *, host_cpus: int | None = None) -> Policy:
         raise PolicyError(
             [Problem("", "the file is not UTF-8", "save it as UTF-8", line)]
         ) from None
-    return parse(text, host_cpus=cpus, host_top=host_top(project_root))
+    policy = parse(text, host_cpus=cpus, host_top=host_top(project_root))
+    return replace(policy, digest=hashlib.sha256(data).hexdigest())

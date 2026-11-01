@@ -1,7 +1,7 @@
 """Terminal rules shared by every command (CLI_SPEC § 1): color and confirmations (T1.4)."""
 
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TextIO
 
 from projectfence.cli.text import one_line
@@ -27,6 +27,7 @@ def confirm(
     assume_yes: bool = False,
     stdin: TextIO | None = None,
     stderr: TextIO | None = None,
+    details: Sequence[str] = (),
 ) -> bool:
     """Ask ``question`` on the terminal and return True only for ``y`` or ``yes``.
 
@@ -36,6 +37,8 @@ def confirm(
     - ``assume_yes`` is for commands that offer ``--yes`` (only ``discard`` and ``logout`` in the
       MVP). ``apply`` must never pass it: it always asks a human (D39).
     - The question is escaped, because it may contain names from a workspace.
+    - ``details`` are lines shown before the question, each escaped to one line. They are shown
+      only when there is a terminal to ask.
     """
     if assume_yes:
         return True
@@ -51,6 +54,8 @@ def confirm(
             Category.USAGE,
         )
     if stderr is not None:
+        for line in details:
+            stderr.write(f"{one_line(line)}\n")
         stderr.write(f"{one_line(question)} [y/N] ")
         stderr.flush()
     answer = stdin.readline()
