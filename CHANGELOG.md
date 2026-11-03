@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Policy approval (T2.9), not yet used by a command (`run` arrives in T4.5): a policy file is
+  used only after the user approved its exact bytes for this project. The screen lists what it
+  allows beyond the defaults: allowed domains, default exclusions it drops, include patterns and
+  the sandbox image. The SHA-256 of the approved file is stored in
+  `$XDG_DATA_HOME/projectfence/approvals/<project-id>` (0600), where `<project-id>` is the SHA-256
+  of the real repository root path. A changed file asks again; declining starts nothing; without
+  a terminal it exits with 2. The defaults (no file) need no approval.
 - The trusted baseline and the agent repository (T2.8), not yet used by a command:
   `<session>/baseline/` is ProjectFence's own git folder holding the copied tree, used with the
   workspace's attributes neutralized and its `.git` never read; `workspace/.git` is a fresh

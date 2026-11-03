@@ -358,7 +358,7 @@ captured outputs; the results went into the ADRs and specs.
   - The baseline is outside the workspace.
   - Planted settings in `workspace/.git` do not affect the baseline.
 
-### [ ] T2.9 Policy approval
+### [x] T2.9 Policy approval
 - **Depends:** T2.1, T1.4, T1.6 · **Covers:** FR-POL-011, TH-23; D40
 - **Files:** `src/projectfence/policy/approval.py`, tests
 - **Do:**

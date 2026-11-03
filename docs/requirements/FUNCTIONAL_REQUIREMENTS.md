@@ -56,7 +56,7 @@ document says *what* must happen, not the syntax.
 | FR-POL-008 | MUST | Exclude beats read-only. Include only adds gitignored files to the copy and never overrides exclude. Every path that is neither excluded nor read-only is writable | K3, D18, D26 |
 | FR-POL-009 | MUST | Patterns are matched against paths relative to the project root, after `.` and `..` are resolved. No pattern can select a path outside the project root | K3 |
 | FR-POL-010 | MUST | The policy file itself is treated as excluded. It is never copied into the workspace, and a change set that touches it is refused. *Reason: otherwise the agent could widen its own limits for the next session* | N1, N2 (derived) |
-| FR-POL-011 | MUST | Before a session uses a policy file that is new, or changed since the user last approved it for this project, the tool shows what it allows beyond the defaults (allowed domains, default exclusions it drops, include patterns) and asks for approval. The approval is stored outside the project with the file's hash. Without a terminal, the session does not start. Using the defaults (no file) needs no approval | D40 |
+| FR-POL-011 | MUST | Before a session uses a policy file that is new, or changed since the user last approved it for this project, the tool shows what it allows beyond the defaults (allowed domains, default exclusions it drops, include patterns, and the sandbox image if it sets one) and asks for approval. The approval is stored outside the project with the file's hash. Without a terminal, the session does not start. Using the defaults (no file) needs no approval | D40 |
 
 ## 3. Workspace and copy (FR-WS)
 

@@ -139,7 +139,12 @@ Starts a session (FR-SES-001). The steps are in SESSION_SPEC § 3.
 approved for this project, `run` first shows what the file allows beyond the defaults:
 - allowed domains;
 - default exclusions it drops;
-- include patterns.
+- include patterns;
+- the sandbox image, if it sets one (owner decision 2026-12-07: a hostile repository could pick
+  another local image).
+
+A new or changed file asks even when it allows nothing beyond the defaults; the screen then says
+so.
 
 It then asks `Use this policy for <project>? [y/N]`. Declining exits with 0 and starts nothing.
 Without a terminal, it exits with 2.

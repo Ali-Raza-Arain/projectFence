@@ -111,7 +111,8 @@ Dependencies point downward only:
 | Audit logs | `$XDG_STATE_HOME/projectfence/logs/<session-id>.jsonl` (default `~/.local/state/...`) | 0600 | Never |
 | Crash logs | `$XDG_STATE_HOME/projectfence/crash/<UTC time>-<pid>.log`: the exception types and code locations of an internal error (exit 1), never the messages (D62). The folders must be real and user-owned; never a relative path | 0600 in a 0700 folder | Never |
 
-- `<project-id>` is derived from the real path of the repository root. Moving the project folder
+- `<project-id>` is the SHA-256 (hex) of the real path of the repository root (owner decision
+  2026-12-07, T2.9), so no path text appears in a file name. Moving the project folder
   makes its old sessions show as belonging to a missing project. They can still be discarded.
 - Nothing is ever written inside the original project, except the policy file when the user asks
   for it (FR-POL-001), and an approved apply.
