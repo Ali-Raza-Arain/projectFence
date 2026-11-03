@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import hashlib
 import os
 import signal
 import textwrap
@@ -114,6 +115,7 @@ def test_every_key_of_the_schema_is_read(tmp_path: Path) -> None:
         limits=Limits(memory_mib=2048, cpus=1.5, pids=512),
         image="docker.io/library/python:3.12",
         source="file",
+        digest=hashlib.sha256(FULL.encode("utf-8")).hexdigest(),
     )
 
 

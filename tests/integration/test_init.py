@@ -1,5 +1,6 @@
 """T2.4: ``projectfence init`` (real git, temporary repositories)."""
 
+import hashlib
 import os
 import stat
 from dataclasses import replace
@@ -53,7 +54,8 @@ def test_init_creates_the_default_file_with_golden_output(
     # Covers: FR-POL-001, CLI_SPEC § 3.1
     assert _init(repo, monkeypatch, capsys) == (ExitCode.OK, GOLDEN_OUT, "")
     assert (repo / FILE_NAME).read_text(encoding="utf-8") == DEFAULT_TEXT
-    assert load(repo) == replace(Policy(), source="file")
+    digest = hashlib.sha256(DEFAULT_TEXT.encode("utf-8")).hexdigest()
+    assert load(repo) == replace(Policy(), source="file", digest=digest)
 
 
 def test_the_written_file_holds_exactly_the_default_policy() -> None:
