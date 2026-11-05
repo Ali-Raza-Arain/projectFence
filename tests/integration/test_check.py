@@ -1,0 +1,284 @@
+"""T2.10: the environment check and ``check`` (CLI_SPEC § 3.2)."""
+
+import io
+import os
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from projectfence.cli import check_command, main
+from projectfence.cli.approval import approve
+from projectfence.envcheck import Check, Sources, Status
+from projectfence.errors import Category, ProjectFenceError
+from projectfence.policy import FILE_NAME, load
+from projectfence.system.git import git
+
+RLO = chr(0x202E)
+
+UBUNTU = {"ID": "ubuntu", "VERSION_ID": "24.04", "PRETTY_NAME": "Ubuntu 24.04.5 LTS"}
+GOOD = Sources(
+    os_release=lambda: UBUNTU,
+    apparmor_label=lambda: "unconfined",
+    git_version=lambda: "git version 2.43.0",
+)
+
+
+class _Runtime:
+    def __init__(self, rows: list[Check] | None = None) -> None:
+        self.rows = rows or []
+
+    def checks(self) -> list[Check]:
+        return self.rows
+
+
+class _Terminal(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+@pytest.fixture
+def environ(tmp_path: Path) -> dict[str, str]:
+    return {
+        "HOME": str(tmp_path / "home"),
+        "XDG_DATA_HOME": str(tmp_path / "data"),
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+    }
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    path = tmp_path / "repo"
+    path.mkdir()
+    git(["init", "-q"], cwd=path)
+    (path / "README.md").write_text("hi\n")
+    (path / ".env").write_text("TOKEN=fake-not-a-secret\n")
+    (path / "secrets").mkdir()
+    (path / "secrets" / "db.txt").write_text("fake\n")
+    (path / "docs").mkdir()
+    (path / "docs" / "a.md").write_text("a\n")
+    (path / ".gitignore").write_text("build/\n")
+    (path / "build").mkdir()
+    (path / "build" / "out.txt").write_text("o\n")
+    return path
+
+
+def _run(
+    start: Path,
+    environ: dict[str, str],
+    sources: Sources = GOOD,
+    *,
+    files: bool = False,
+    runtime: _Runtime | None = None,
+) -> tuple[str, int]:
+    return check_command.check(
+        start, environ, files=files, sources=sources, runtime=runtime or _Runtime()
+    )
+
+
+def _golden(text: str, tmp_path: Path) -> str:
+    return text.replace("<tmp>", str(tmp_path))
+
+
+def test_a_passing_machine(tmp_path: Path, repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-ENV-001, FR-ENV-004, FR-ENV-006, FR-POL-006, FR-POL-007
+    out, code = _run(repo, environ)
+    assert code == 0
+    assert out == _golden(
+        "ok    os        Ubuntu 24.04.5 LTS\n"
+        "ok    apparmor  unconfined\n"
+        "ok    git       2.43.0\n"
+        "ok    folders   <tmp>/data/projectfence, <tmp>/state/projectfence\n"
+        "ok    project   <tmp>/repo\n"
+        "ok    policy    no .projectfence.yaml: the defaults apply\n"
+        "ok    approval  not needed for the defaults\n"
+        "ok    exclude   2 files\n"
+        "        .env\n"
+        "        secrets/db.txt\n"
+        "ok    read_only 0 files\n"
+        "ok    include   0 files\n",
+        tmp_path,
+    )
+
+
+def test_a_warning_machine(repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-ENV-002, FR-ENV-004, FR-ENV-006
+    sources = Sources(
+        os_release=lambda: {"ID": "debian", "VERSION_ID": "12", "PRETTY_NAME": "Debian 12"},
+        apparmor_label=lambda: "snap.code.code (complain)",
+        git_version=lambda: "git version 2.47.1",
+    )
+    out, code = _run(repo, environ, sources)
+    assert code == 0
+    assert out.startswith(
+        "warn  os        Debian 12 is untested; ProjectFence is tested on Ubuntu 24.04\n"
+        "      fix: it may work; use Ubuntu 24.04 for a tested setup\n"
+        "warn  apparmor  snap.code.code (complain): the sandbox may behave differently than in"
+        " a normal terminal\n"
+        "      fix: run ProjectFence from a normal terminal, not from an IDE's built-in terminal\n"
+        "ok    git       2.47.1\n"
+    )
+
+
+def _git_missing() -> str:
+    raise ProjectFenceError(
+        "git was not found", "install git, or check that it is on PATH", Category.ENVIRONMENT
+    )
+
+
+@pytest.mark.parametrize(
+    ("git_version", "row"),
+    [
+        (
+            lambda: "git version 2.39.5",
+            "fail  git       2.39.5 is older than 2.43\n      fix: install git 2.43 or newer\n",
+        ),
+        (
+            _git_missing,
+            "fail  git       git was not found\n"
+            "      fix: install git, or check that it is on PATH\n",
+        ),
+    ],
+    ids=["old", "missing"],
+)
+def test_a_failing_machine_is_exit_5(
+    repo: Path, environ: dict[str, str], git_version: Callable[[], str], row: str
+) -> None:
+    # Covers: FR-ENV-001, FR-ENV-002
+    sources = Sources(
+        os_release=lambda: UBUNTU, apparmor_label=lambda: None, git_version=git_version
+    )
+    out, code = _run(repo, environ, sources)
+    assert code == 5
+    assert row in out
+    assert "ok    apparmor  no label (AppArmor is not active)\n" in out
+
+
+def test_runtime_rows_are_shown_and_counted(repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-ENV-001, FR-ENV-002
+    runtime = _Runtime([Check(Status.FAIL, "podman", "not found", "install podman")])
+    out, code = _run(repo, environ, runtime=runtime)
+    assert code == 5
+    assert "fail  podman    not found\n      fix: install podman\n" in out
+
+
+def test_until_m4_the_runtime_says_it_was_not_checked(repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-ENV-001 (part)
+    out, code = check_command.check(repo, environ, sources=GOOD)
+    assert code == 0
+    assert "warn  runtime   not checked yet (arrives in M4)\n" in out
+
+
+def test_outside_a_repository_is_exit_4_before_5(tmp_path: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-ENV-001, CLI_SPEC § 3.2 (exit order)
+    outside = tmp_path / "plain"
+    outside.mkdir()
+    sources = Sources(
+        os_release=lambda: UBUNTU,
+        apparmor_label=lambda: None,
+        git_version=lambda: "git version 2.30.0",
+    )
+    out, code = _run(outside, environ, sources)
+    assert code == 4
+    assert "fail  project   " in out
+    assert "policy" not in out
+
+
+def test_an_invalid_policy_is_exit_3_after_5(repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-POL-006, CLI_SPEC § 3.2 (exit order)
+    (repo / FILE_NAME).write_text("version: 1\nwritable: []\n")
+    out, code = _run(repo, environ)
+    assert code == 3
+    assert "fail  policy    " in out
+    assert "ok    exclude" not in out
+    old_git = Sources(
+        os_release=lambda: UBUNTU,
+        apparmor_label=lambda: None,
+        git_version=lambda: "git version 2.30.0",
+    )
+    assert _run(repo, environ, old_git)[1] == 5
+
+
+def test_approval_is_reported_never_given(repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-POL-011 (part), FR-ENV-003
+    (repo / FILE_NAME).write_text('version: 1\ninclude:\n  - "build/"\n')
+    out, code = _run(repo, environ)
+    assert code == 0
+    assert "ok    policy    .projectfence.yaml is valid\n" in out
+    assert "warn  approval  new or changed since you last approved it for this project\n" in out
+    assert not Path(environ["XDG_DATA_HOME"]).exists()
+    assert approve(repo, load(repo), environ, stdin=_Terminal("y\n"), stderr=io.StringIO())
+    out, _ = _run(repo, environ)
+    assert "ok    approval  approved for this project\n" in out
+
+
+def test_files_lists_read_only_and_include_paths(repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-POL-007
+    (repo / FILE_NAME).write_text('version: 1\nread_only:\n  - "docs/"\ninclude:\n  - "build/"\n')
+    out, _ = _run(repo, environ)
+    assert "ok    read_only 1 file\nok    include   1 file\n" in out
+    out, _ = _run(repo, environ, files=True)
+    assert "ok    read_only 1 file\n        docs/a.md\n" in out
+    assert "ok    include   1 file\n        build/out.txt\n" in out
+
+
+def test_paths_are_escaped(repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-REV-007 (part)
+    (repo / f"key{RLO}.pem").write_text("fake\n")
+    out, _ = _run(repo, environ)
+    assert RLO not in out
+    assert "        key\\u202e.pem\n" in out
+
+
+def _snapshot(root: Path) -> dict[str, tuple[int, int]]:
+    out = {}
+    for folder, dirs, names in os.walk(root):
+        for name in dirs + names:
+            path = Path(folder) / name
+            info = path.lstat()
+            out[str(path)] = (info.st_mtime_ns, info.st_size)
+    return out
+
+
+def test_check_writes_nothing(tmp_path: Path, repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-ENV-003
+    (repo / FILE_NAME).write_text("version: 1\n")
+    git(["add", "-A"], cwd=repo)
+    before = _snapshot(tmp_path)
+    _run(repo, environ, files=True)
+    assert _snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("case", ["file", "readonly-parent"])
+def test_unusable_folders_fail(
+    tmp_path: Path, repo: Path, environ: dict[str, str], case: str
+) -> None:
+    # Covers: FR-ENV-001, FR-ENV-002
+    data = Path(environ["XDG_DATA_HOME"])
+    if case == "file":
+        data.mkdir()
+        (data / "projectfence").write_text("x")
+    else:
+        data.mkdir(mode=0o500)
+    try:
+        out, code = _run(repo, environ)
+    finally:
+        data.chmod(0o700)
+    assert code == 5
+    assert "fail  folders   " in out
+
+
+def test_the_check_command_is_wired(
+    repo: Path,
+    environ: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Covers: FR-ENV-001, FR-POL-006 (helper)
+    for name, value in environ.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.chdir(repo)
+    code = main(["check", "--files"])
+    out, _ = capsys.readouterr()
+    assert code in (0, 5)
+    assert "ok    project   " in out
