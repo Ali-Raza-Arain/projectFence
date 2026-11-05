@@ -122,7 +122,16 @@ Checks the machine and the policy. It changes nothing (FR-ENV-003).
    matched paths too. Excluded files are always listed by path.
 
 Output: one row per check, with `ok`, `warn` or `fail`, the detail, and a fix for each `warn` or
-`fail`.
+`fail`. Layout (owner decision 2026-12-07, T2.10): the status padded to 6 columns, the check name
+to 10, then the detail; the fix on the next line as `      fix: ...`; listed paths below the row,
+indented 8. Every detail, fix and path is escaped.
+
+Rules settled in T2.10 (owner decisions 2026-12-07):
+- git older than 2.43 (the tested version) fails; 2.43 or newer is `ok`.
+- Until the runtime checks exist (M4), one row says `warn runtime not checked yet`.
+- A valid policy that is not approved is a `warn`, not a failure: `run` asks.
+- Outside a git repository, the machine rows still run; the project row fails and the policy
+  rows are skipped.
 
 Exit code: 0 if nothing failed. Otherwise the code of the first failure in this order: 4 project,
 5 environment, 3 policy.

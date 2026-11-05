@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `projectfence check [--files]` (T2.10): checks the OS (warns off Ubuntu 24.04), its own
+  AppArmor label (warns when confined, such as in an IDE's snap terminal), git (2.43 or newer),
+  the data and state folders, then the project's policy, its approval (reported, never given)
+  and how many files `exclude`, `read_only` and `include` match; excluded files are listed by
+  path, the others with `--files`. One row per check on stdout, with a fix under each `warn` or
+  `fail`. Runtime prerequisites show one `warn` row until M4. Exit 0, or 4, 5, 3 for the first
+  failure in that order. It writes nothing.
 - Policy approval (T2.9), not yet used by a command (`run` arrives in T4.5): a policy file is
   used only after the user approved its exact bytes for this project. The screen lists what it
   allows beyond the defaults: allowed domains, default exclusions it drops, include patterns and

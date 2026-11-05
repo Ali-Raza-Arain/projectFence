@@ -368,7 +368,7 @@ captured outputs; the results went into the ADRs and specs.
 - **Acceptance:** a new or changed file asks; the same file does not; declining starts nothing;
   no TTY gives exit 2.
 
-### [ ] T2.10 Environment check and `check`
+### [x] T2.10 Environment check and `check`
 - **Depends:** T2.1, T2.9, T2.5 · **Covers:** FR-ENV-001 – 004, FR-POL-006, FR-POL-007
 - **Files:** `src/projectfence/envcheck/`, `src/projectfence/cli/`, tests
 - **Do:**
