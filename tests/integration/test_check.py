@@ -138,8 +138,13 @@ def _git_missing() -> str:
             "fail  git       git was not found\n"
             "      fix: install git, or check that it is on PATH\n",
         ),
+        (
+            lambda: "hub version 1.0",
+            "fail  git       unexpected version text: hub version 1.0\n"
+            "      fix: install git 2.43\n",
+        ),
     ],
-    ids=["old", "missing"],
+    ids=["old", "missing", "odd-text"],
 )
 def test_a_failing_machine_is_exit_5(
     repo: Path, environ: dict[str, str], git_version: Callable[[], str], row: str
@@ -249,7 +254,7 @@ def test_check_writes_nothing(tmp_path: Path, repo: Path, environ: dict[str, str
     assert _snapshot(tmp_path) == before
 
 
-@pytest.mark.parametrize("case", ["file", "readonly-parent"])
+@pytest.mark.parametrize("case", ["file", "readonly-parent", "readonly-folder"])
 def test_unusable_folders_fail(
     tmp_path: Path, repo: Path, environ: dict[str, str], case: str
 ) -> None:
@@ -258,14 +263,33 @@ def test_unusable_folders_fail(
     if case == "file":
         data.mkdir()
         (data / "projectfence").write_text("x")
-    else:
+        (data / "projectfence").chmod(0o700)  # writable and executable: only the folder check
+    elif case == "readonly-parent":
         data.mkdir(mode=0o500)
+    else:
+        (data / "projectfence").mkdir(parents=True, mode=0o500)
     try:
         out, code = _run(repo, environ)
     finally:
         data.chmod(0o700)
+        if (data / "projectfence").is_dir():
+            (data / "projectfence").chmod(0o700)
     assert code == 5
     assert "fail  folders   " in out
+    if case == "file":
+        assert "is not a folder" in out
+
+
+def test_a_folder_owned_by_someone_else_fails(
+    repo: Path, environ: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-ENV-001, FR-ENV-002
+    (Path(environ["XDG_DATA_HOME"]) / "projectfence").mkdir(parents=True)
+    uid = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: uid + 1)
+    out, code = _run(repo, environ)
+    assert code == 5
+    assert "is owned by someone else" in out
 
 
 def test_the_check_command_is_wired(
