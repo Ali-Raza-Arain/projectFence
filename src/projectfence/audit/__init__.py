@@ -62,7 +62,25 @@ EVENTS: dict[str, dict[str, FieldType]] = {
         "host?": "str",
         "ip?": "str",
         "port": "port",
-        "reason": frozenset({"not_allowed", "ip_literal", "private_address"}),
+        "reason": frozenset(
+            {
+                "not_allowed",
+                "ip_literal",
+                "private_address",
+                "port",
+                "bad_name",
+                "unresolved",
+                "bad_request",
+                "too_many",
+            }
+        ),
+    },
+    "net.closed": {
+        "host": "str",
+        "port": "port",
+        "bytes_up": "count",
+        "bytes_down": "count",
+        "seconds": "number",
     },
     "sandbox.ended": {"how": frozenset({"exit", "signal", "error"}), "code": "int"},
     "changes.summary": dict.fromkeys(_COUNTS, "count"),
