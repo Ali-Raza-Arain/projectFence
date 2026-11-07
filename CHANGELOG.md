@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The gateway decision core (T3.1), not yet used by a running gateway: allows only port 443 to
+  `api.anthropic.com`, `platform.claude.com` and the policy's `network.allow` (exact names, or
+  `*.domain` for subdomains only). Host names are normalized (ASCII, lowercase, one trailing dot
+  removed); IP literals, including `127.1` and `0x7f000001`, are refused. An allowed name is
+  resolved once and refused if any address is not public (loopback, private, link-local,
+  multicast, CGNAT, reserved, or an IPv6 form embedding one); the checked addresses are
+  returned for the connection.
 - `projectfence check [--files]` (T2.10): checks the OS (warns off Ubuntu 24.04), its own
   AppArmor label (warns when confined, such as in an IDE's snap terminal), git (2.43 or newer),
   the data and state folders, then the project's policy, its approval (reported, never given)

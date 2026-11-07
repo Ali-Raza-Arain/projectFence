@@ -222,8 +222,13 @@ The runtime sits behind this interface, so another backend could be added later:
 - **It is a forward proxy that decides by host name:**
   - **allowed:** `api.anthropic.com` and `platform.claude.com` (FR-NET-002), plus the policy
     allowlist (FR-NET-003);
-  - **refused:** IP-literal destinations, and names that resolve to loopback, private or
-    link-local addresses (FR-NET-004);
+  - **refused:** IP-literal destinations; every port but 443; and names that resolve to any
+    address that is not public: loopback, private, link-local, unspecified, multicast, CGNAT,
+    reserved, and IPv6 forms that embed one of those (IPv4-mapped, NAT64, IPv4-compatible,
+    6to4). A name is refused if any of its addresses is (FR-NET-004; owner decisions
+    2026-12-07, T3.1);
+  - **resolved once:** the proxy connects only to the addresses that were checked, in resolver
+    order, so DNS cannot change the answer between the check and the connect;
   - every decision goes to audit (FR-NET-005); repeated blocks of the same host are shown once,
     with a count;
   - a block does not end the session (FR-NET-006).

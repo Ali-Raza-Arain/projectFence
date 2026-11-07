@@ -382,7 +382,7 @@ captured outputs; the results went into the ADRs and specs.
 
 Detailed in T0.8, from the T0.5 findings and ADR-0011.
 
-### [ ] T3.1 Gateway decision core
+### [x] T3.1 Gateway decision core
 - **Depends:** T2.3, T1.6 · **Covers:** FR-NET-002, FR-NET-003, FR-NET-004, TH-10
 - **Files:** `src/projectfence/gateway/decide.py`, tests
 - **Do:**

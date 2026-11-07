@@ -111,7 +111,7 @@ document says *what* must happen, not the syntax.
 | FR-NET-001 | MUST | Outbound network from the sandbox is denied by default | K8 |
 | FR-NET-002 | MUST | Connections to `api.anthropic.com` and `platform.claude.com` (login and token refresh) are allowed | K8, D12, ADR-0011 |
 | FR-NET-003 | MUST | Connections to the domains in the policy's allowlist are allowed | K8, D12 |
-| FR-NET-004 | MUST | Every other connection is blocked. This includes direct connections to IP addresses, to the host and to the local network | K8, US-04 |
+| FR-NET-004 | MUST | Every other connection is blocked. This includes direct connections to IP addresses, to the host and to the local network, names that resolve to any address that is not public, and every port but 443 (owner decisions 2026-12-07, T3.1) | K8, US-04 |
 | FR-NET-005 | MUST | Each allowed and each blocked attempt is logged with the time, the destination and the decision | K8, K14 |
 | FR-NET-006 | MUST | A blocked attempt does not end the session | Brief § 7 (MVP drops and logs) |
 | FR-NET-007 | SHOULD | When the session ends, the tool says how many attempts were blocked and where the log is | UX "nothing silent" |
