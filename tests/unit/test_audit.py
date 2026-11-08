@@ -37,6 +37,13 @@ SAMPLES: dict[str, dict[str, Any]] = {
     },
     "net.allow": {"host": "api.anthropic.com", "port": 443},
     "net.block": {"ip": "10.0.0.1", "port": 22, "reason": "private_address"},
+    "net.closed": {
+        "host": "pypi.org",
+        "port": 443,
+        "bytes_up": 512,
+        "bytes_down": 4096,
+        "seconds": 1.5,
+    },
     "sandbox.ended": {"how": "signal", "code": 143},
     "changes.summary": dict.fromkeys(
         ("added", "changed", "deleted", "renamed", "binary", "host_code", "refused"), 1
