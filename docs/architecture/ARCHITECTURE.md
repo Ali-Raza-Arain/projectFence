@@ -231,7 +231,13 @@ The runtime sits behind this interface, so another backend could be added later:
     order, so DNS cannot change the answer between the check and the connect;
   - every decision goes to audit (FR-NET-005); repeated blocks of the same host are shown once,
     with a count;
-  - a block does not end the session (FR-NET-006).
+  - a block does not end the session (FR-NET-006);
+  - **only `CONNECT`** (plain HTTP gets 403). Limits (owner decisions 2026-12-07, T3.2): the
+    request head within 10 s (408) and at most 8 KiB (431); DNS 5 s; connect 10 s per address;
+    a tunnel closes after 10 minutes with no bytes either way; at most 64 tunnels (503). If the
+    audit write for an allowed tunnel fails, the tunnel is refused.
+- `XDG_RUNTIME_DIR` must be an absolute, private (0700) folder of the user; otherwise the session
+  does not start (exit 5). There is no fallback to `/tmp` (owner decision 2026-12-07).
 - If the gateway cannot start, the session does not start (FR-NET-008).
 - The gateway sees host names and byte counts only. It does not decrypt TLS.
 

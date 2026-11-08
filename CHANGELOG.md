@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The gateway proxy (T3.2), not yet started by a session: a CONNECT-only proxy on
+  `$XDG_RUNTIME_DIR/projectfence/<session-id>/gw.sock` (folder 0700, socket 0600; refused if
+  the path is over 107 bytes or `XDG_RUNTIME_DIR` is not a private folder). It connects only to
+  the checked addresses and pipes bytes; blocks answer 403 and the session goes on. Limits:
+  request head 10 s and 8 KiB, DNS 5 s, connect 10 s, 10 minutes idle, 64 tunnels. Audit:
+  `net.allow`, the new `net.closed` (byte counts, never contents) and `net.block` with the new
+  reasons `port`, `bad_name`, `unresolved`, `bad_request` and `too_many`.
 - The gateway decision core (T3.1), not yet used by a running gateway: allows only port 443 to
   `api.anthropic.com`, `platform.claude.com` and the policy's `network.allow` (exact names, or
   `*.domain` for subdomains only). Host names are normalized (ASCII, lowercase, one trailing dot

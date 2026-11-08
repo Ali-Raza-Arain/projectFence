@@ -151,8 +151,9 @@ code.
 | `policy.loaded` | `source` (`file` or `defaults`), and counts: `excluded`, `read_only`, `included`, `allowed_domains` |
 | `copy.done` | `files`, `bytes` |
 | `sandbox.started` | `runtime`, `claude_version`, `memory_mib`, `cpus` |
-| `net.allow` | `host`, `port` |
-| `net.block` | `host` (or `ip`), `port`, `reason` (`not_allowed`, `ip_literal`, `private_address`) |
+| `net.allow` | `host`, `port`: logged when a tunnel is allowed, before it connects |
+| `net.block` | `host` (or `ip`), `port`, `reason` (`not_allowed`, `ip_literal`, `private_address`, `port`, `bad_name`, `unresolved`, `bad_request`, `too_many`; T3.2). Host text that is not a valid name is escaped and cut to 255 characters. A malformed request has `host` empty and `port` 0 |
+| `net.closed` | `host`, `port`, `bytes_up`, `bytes_down`, `seconds`: when an allowed tunnel ends (T3.2, owner decision 2026-12-07). Never contents |
 | `sandbox.ended` | `how` (`exit`, `signal`, `error`), `code` |
 | `changes.summary` | Counts: `added`, `changed`, `deleted`, `renamed`, `binary`, `host_code`, `refused` |
 | `apply.refused` | `reasons`: a list of `{path, reason}` |

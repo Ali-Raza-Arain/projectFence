@@ -400,7 +400,7 @@ Detailed in T0.8, from the T0.5 findings and ADR-0011.
   - IPv4 and IPv6 literals;
   - names resolving to `127.0.0.1`, `10.x`, `192.168.x`, `169.254.169.254`, `::1` and `fc00::`.
 
-### [ ] T3.2 Forward proxy on a Unix socket
+### [x] T3.2 Forward proxy on a Unix socket
 - **Depends:** T3.1, T1.7, T1.8 · **Covers:** FR-NET-005, FR-NET-006, NFR-SEC-006
 - **Files:** `src/projectfence/gateway/server.py`, tests
 - **Do:**
