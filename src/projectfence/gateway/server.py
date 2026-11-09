@@ -24,6 +24,7 @@ network.
 """
 
 import asyncio
+import collections
 import concurrent.futures
 import contextlib
 import errno
@@ -46,6 +47,7 @@ APP = "projectfence"
 SOCKET_NAME = "gw.sock"
 MAX_SOCKET_PATH = 107  # bytes: sun_path is 108, with the final NUL
 MAX_HOST_TEXT = 255
+READY_TIMEOUT = 10.0  # seconds for the gateway to listen before the session gives up (T3.4)
 
 type Streams = tuple[asyncio.StreamReader, asyncio.StreamWriter]
 type Connector = Callable[[str, int], Awaitable[Streams]]
@@ -153,6 +155,8 @@ class Gateway:
         self._tasks: set[asyncio.Task[None]] = set()
         self._tunnels = 0
         self._stop_lock = threading.Lock()
+        self._blocked: collections.Counter[str] = collections.Counter()
+        self._blocked_lock = threading.Lock()
 
     @classmethod
     def start(
@@ -178,15 +182,18 @@ class Gateway:
                 target=gateway._run, args=(ready,), name="gateway", daemon=True
             )
             gateway._thread.start()
-            ready.wait()
-            if gateway._error is not None:
-                raise _environment_error(
+            if not ready.wait(READY_TIMEOUT) or gateway._error is not None:
+                raise ProjectFenceError(
                     "the network gateway could not start",
                     "check XDG_RUNTIME_DIR; remove a leftover gw.sock of a crashed session",
+                    Category.SANDBOX,
                 ) from None
         except BaseException:
-            gateway.stop()
-            handle.release()
+            # A stop that fails here must not hide the start error; the gateway stays tracked
+            # and is reported as left over (exit 8) by the teardown.
+            with contextlib.suppress(Exception):
+                gateway.stop()
+                handle.release()
             raise
         return gateway
 
@@ -230,7 +237,16 @@ class Gateway:
             with contextlib.suppress(Exception):
                 await writer.wait_closed()
 
+    def blocked(self) -> dict[str, int]:
+        """Blocked attempts so far, by host: the checked name, else the raw text (unescaped, cut to
+        255 characters; escape it before showing it). "" means a request without a host."""
+        with self._blocked_lock:
+            return dict(self._blocked)
+
     def _block(self, host_text: str, port: int, reason: str, decision: Decision | None) -> None:
+        key = decision.host if decision is not None and decision.host else host_text
+        with self._blocked_lock:
+            self._blocked[key[:MAX_HOST_TEXT]] += 1
         if decision is not None and decision.host:
             fields: dict[str, object] = {"host": decision.host}
         else:
@@ -375,6 +391,7 @@ class Gateway:
                     raise OSError(errno.EBUSY, "the gateway thread did not stop")
             self._executor.shutdown(wait=False, cancel_futures=True)
             with contextlib.suppress(FileNotFoundError):
-                os.unlink(self.path)
+                if stat.S_ISSOCK(os.lstat(self.path).st_mode):  # only a socket, never a folder
+                    os.unlink(self.path)
             with contextlib.suppress(FileNotFoundError):
                 os.rmdir(self.path.parent)
