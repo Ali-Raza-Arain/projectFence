@@ -176,7 +176,7 @@ The runtime sits behind this interface, so another backend could be added later:
 | Operation | Contract |
 |---|---|
 | `prerequisites()` | List the checks for envcheck, each with a fix: `podman`, subordinate ID ranges, cgroup v2 delegation of `cpu memory pids`, the image, and the pinned Claude Code binary |
-| `start(spec)` | Start Claude Code with the terminal attached (FR-SBX-009). The spec holds the workspace (rw), read-only sub-paths, the per-project Claude config, the credentials file, the pinned binary, the relay, the gateway folder, the environment (only the variables listed), the limits and the image. Any failure means no sandbox (fail closed) |
+| `start(spec)` | Start Claude Code with the terminal attached (FR-SBX-009). The spec holds the workspace (rw), read-only sub-paths, the per-project Claude config, the credentials file, the pinned binary, the relay container (its image, the relay script and the gateway folder; § 6), the environment (only the variables listed), the limits and the image. Any failure means no sandbox (fail closed) |
 | `wait(handle)` | Return when Claude Code exits |
 | `stop(handle)` | Remove the sandbox and every process in it. Safe to call twice (NFR-REL-001) |
 | `find_leftovers()` | Find sandboxes created by ProjectFence whose session is stale (FR-SES-004) |
@@ -189,9 +189,9 @@ The runtime sits behind this interface, so another backend could be added later:
   - the workspace at `/workspace` (rw), and each read-only path bind-mounted `:ro` over it;
   - the per-project Claude config folder (rw), as `CLAUDE_CONFIG_DIR`;
   - `.credentials.json` bind-mounted (rw) into it;
-  - the pinned Claude Code binary (ro);
-  - the relay (ro);
-  - the gateway socket folder (ro).
+  - the pinned Claude Code binary (ro).
+
+  The gateway socket folder is **not** mounted here; only the relay container has it (§ 6).
 - **Limits** (D58): `--memory=<m> --memory-swap=<m> --cpus=<c> --pids-limit=<p>`. The defaults are
   4 GiB, 2 CPUs and 1024 processes; the policy can change them.
 - **Network:** `--network=none` (§ 6).
@@ -215,10 +215,20 @@ The runtime sits behind this interface, so another backend could be added later:
 - **The gateway runs on the host**, in the ProjectFence process. It listens on a Unix socket in a
   0700 folder under `$XDG_RUNTIME_DIR` (§ 4.1). If the path does not fit in 108 bytes, the session
   does not start.
-- **The socket's folder is bind-mounted read-only** into the sandbox. A relay shipped by
-  ProjectFence, also mounted read-only, maps `127.0.0.1:<port>` inside the sandbox to the socket.
-  `HTTPS_PROXY` and `HTTP_PROXY` point at it. The agent can stop its own relay, but that only cuts
-  itself off.
+- **A relay container bridges the pod to the socket** (T3.3, ADR-0011):
+  - the agent's container owns the network namespace (`--network=none`). It is created and
+    initialized (`podman create`, `podman init`) but not started;
+  - the relay container joins it (`--network=container:<agent>`, `--userns=container:<agent>`),
+    so the two share only `lo`. No pod: a container that joins another's network namespace gets
+    the host's `/sys`, with its interface names and MAC addresses (T3.3 spike). Only the trusted
+    relay is in that position;
+  - the relay container runs ProjectFence's own default image (it has Python), never
+    `sandbox.image`, so the relay works in any image the user picks. It is hardened like the
+    sandbox (§ 5) and has its own process namespace: the agent cannot see or stop it;
+  - only the relay container gets the socket's folder (ro) and the relay script
+    (`gateway/relay.py`, ro). It maps `127.0.0.1:18080` to the socket and prints
+    `relay: ready`; the agent's container is started only after that line;
+  - `HTTPS_PROXY` and `HTTP_PROXY` in the agent's container point at `http://127.0.0.1:18080`.
 - **It is a forward proxy that decides by host name:**
   - **allowed:** `api.anthropic.com` and `platform.claude.com` (FR-NET-002), plus the policy
     allowlist (FR-NET-003);

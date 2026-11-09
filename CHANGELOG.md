@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The relay (T3.3), not yet started by a session: `gateway/relay.py`, standard library only,
+  maps `127.0.0.1:18080` to the gateway socket (at most 64 connections; prints `relay: ready`).
+  It runs in its own container from ProjectFence's image, which joins the agent's
+  `--network=none` namespace, so any `sandbox.image` works, even one without perl or Python.
+
 - The gateway proxy (T3.2), not yet started by a session: a CONNECT-only proxy on
   `$XDG_RUNTIME_DIR/projectfence/<session-id>/gw.sock` (folder 0700, socket 0600; refused if
   the path is over 107 bytes or `XDG_RUNTIME_DIR` is not a private folder). It connects only to
@@ -134,3 +139,8 @@ All notable changes to this project are documented here. The format follows
 - The M0 spike results: rootless Podman, a `--network=none` sandbox with a Unix-socket gateway,
   and a hardened git change set (ADR-0010, ADR-0011).
 - Contributor rules (`CONTRIBUTING.md`, `SECURITY.md`) and the pull request template.
+
+### Changed
+- ADR-0011 amended (T3.3): the agent's container no longer gets the gateway socket folder; only
+  the relay container has it. The agent owns its network namespace, so it never sees the host's
+  `/sys/class/net`.

@@ -34,6 +34,15 @@ wiring, and the Claude Code settings needed inside the sandbox, were left to the
 - Unix socket paths are limited to 108 bytes. If the path does not fit, the session does not
   start.
 - The relay is mounted read-only. `HTTPS_PROXY` and `HTTP_PROXY` point at it.
+- **Amended 2026-12-13 (T3.3, owner decision):** the relay runs in its own container, from
+  ProjectFence's default image. The agent's container owns `--network=none` (created and
+  initialized, not yet started); the relay container joins its network and user namespaces, and
+  the agent starts after `relay: ready`. Only the relay container has the socket folder; the
+  agent reaches `127.0.0.1:18080` and nothing else. Rejected: a static relay binary in the
+  agent's container (a new language and toolchain, per-CPU binaries, and the agent could see the
+  socket); a Podman pod, or the agent joining the relay's network, because a container that
+  joins another's network namespace sees the host's `/sys/class/net` (interface names, MAC
+  addresses); an empty `/sys` for the agent, which could break tools.
 
 **Built-in allowlist:** `api.anthropic.com` (the API) and `platform.claude.com` (login and OAuth
 token refresh). Without the second, an expired token cannot be refreshed (T0.7). The gateway
@@ -52,8 +61,10 @@ them.
 
 ## Consequences
 
-- An agent can kill its own relay, but that only cuts itself off. Anything that reaches the socket
-  still passes the gateway.
+- The relay has its own process namespace, so the agent cannot stop it (T3.3). Anything that
+  reaches the socket still passes the gateway.
+- Every session needs ProjectFence's default image for the relay, even when `sandbox.image` names
+  another one.
 - `mcp-proxy.anthropic.com`, and occasionally `downloads.claude.ai`, are attempted and blocked.
   This is log noise: the gateway should deduplicate repeated blocks in what it shows the user.
 - If Claude Code ever needs another domain, it is added here through a new ADR, not silently.

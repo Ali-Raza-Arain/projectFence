@@ -417,7 +417,7 @@ Detailed in T0.8, from the T0.5 findings and ADR-0011.
   - the folder and socket permissions;
   - the over-long path.
 
-### [ ] T3.3 🧪 Relay that works in any image
+### [x] T3.3 🧪 Relay that works in any image
 - **Depends:** T3.2
 - **Covers:** FR-NET-001, FR-NET-004 (the in-sandbox side)
 - **Files:** `src/projectfence/gateway/relay*`
@@ -454,6 +454,8 @@ Detailed in T0.8, from the T0.5 findings and ADR-0011.
   - direct TCP and DNS;
   - a host LAN listener, with a host-side control;
   - link-local addresses;
+  - no host interface names in `/sys/class/net`, and no relay process or gateway socket visible
+    to the agent (T3.3);
   - an allowed name that resolves to a private address (with a test resolver).
 - **Acceptance:** all blocked except the allowed domain. The control proves that the listener is
   reachable from the host.

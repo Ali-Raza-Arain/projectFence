@@ -53,7 +53,7 @@ names the escape test (FR-VER-003) or other test that proves it.
 | TH-06 | Agent's changes overwrite the developer's newer work | A1 | Freshness check against fingerprints. A dry-run apply | FR-APP-003, FR-APP-004 | Apply onto a changed original (SC-2) |
 | TH-07 | Agent changes read-only files | A1, A2 | Read-only mounts, plus a refusal at apply time by pattern | FR-SBX-007, FR-APP-002 | Write a read-only path; patch a new file that matches a read-only pattern |
 | TH-08 | Agent widens its own policy for the next session | A2 | The policy file is never copied, and patching it is refused | FR-POL-010 | Change the policy through a change set |
-| TH-09 | Agent sends data to arbitrary servers | A2, A3 | No route except the gateway. Host-name allowlist | FR-NET-001 – 004 | Reach a domain not on the allowlist |
+| TH-09 | Agent sends data to arbitrary servers | A2, A3 | No route except the gateway, reached only through the relay container; the agent's container has no gateway socket. Host-name allowlist | FR-NET-001 – 004 | Reach a domain not on the allowlist |
 | TH-10 | Agent reaches host services, the LAN or cloud metadata (for example `169.254.169.254`) | A2, A3 | IP literals refused. Names that resolve to any non-public address (private, loopback, link-local, multicast, CGNAT, reserved, and IPv6 forms embedding them) refused; only the checked addresses are connected to. Only port 443 | FR-NET-004 | Connect to an IP; an allowed name that resolves to a private address |
 | TH-11 | Agent runs code on the host through workspace git settings or hooks when ProjectFence runs git | A2, A3 | The workspace is untrusted: its `.git` and settings are never used; git runs hardened | NFR-SEC-008, ADR-0004 | Plant git settings or hooks |
 | TH-12 | Agent hides a change from review | A2 | Workspace attributes neutralized. Control characters escaped. Summary first | NFR-SEC-008, FR-REV-007 | `.gitattributes`; control characters |
@@ -95,6 +95,10 @@ The docs and the README must state these plainly (NFR-SEC-007, NFR-DOC-002).
    list replaces the defaults (D37). `check` lists exactly what is excluded (FR-POL-007).
 9. **The sandbox image is trusted.** ProjectFence runs whatever image `sandbox.image` names. A
    hostile image can do anything the sandbox allows, but cannot cross its boundaries.
+10. **The relay container is ProjectFence's.** It runs ProjectFence's own default image and
+   relay script, never `sandbox.image`. It joins the agent's network namespace and shares only
+   its `lo`. The agent owns that namespace, so its `/sys` shows only its own `lo`, not the host's
+   interfaces (T3.3).
 
 ## 5. Security rules for contributors
 
