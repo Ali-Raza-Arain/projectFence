@@ -169,7 +169,10 @@ Then it attaches the terminal to Claude Code.
 At the end, it prints (FR-SES-008, FR-NET-007):
 - the session ID;
 - the number of changed files;
-- the number of blocked network attempts;
+- the number of blocked network attempts, and if there were any, one line naming the most-blocked
+  hosts: at most 5, most first, each with its count, then `+N more`. Repeats of a host are
+  counted, not listed. A request without a host shows as `(bad request)`. Hosts are escaped
+  (T3.4);
 - the log path;
 - the next steps: `projectfence review`, `projectfence apply`, `projectfence discard`.
 
@@ -275,6 +278,7 @@ excluded 4 files · read-only 2 paths · allowed domains: Anthropic only
 warning: the project has uncommitted changes; the copy includes them as they are
 ... Claude Code runs here ...
 session k3f9qa ended · 7 files changed · 1 network attempt blocked
+blocked: registry.npmjs.org (1)
 log: ~/.local/state/projectfence/logs/k3f9qa.jsonl
 next: projectfence review   then   projectfence apply   (or projectfence discard)
 

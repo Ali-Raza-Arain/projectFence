@@ -432,7 +432,7 @@ Detailed in T0.8, from the T0.5 findings and ADR-0011.
 - **Acceptance:** the chosen relay works with `ubuntu:24.04` and with an image that has no perl or
   Python, such as `busybox`. The agent cannot reach anything but the socket.
 
-### [ ] T3.4 Gateway lifecycle
+### [x] T3.4 Gateway lifecycle
 - **Depends:** T3.2, T3.3 · **Covers:** FR-NET-007, FR-NET-008, NFR-SEC-003
 - **Files:** `src/projectfence/gateway/`, `src/projectfence/sessions/`, tests
 - **Do:**

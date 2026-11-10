@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The session's network step (T3.4), not yet called by `run`: `sessions/network.py` starts the
+  gateway before the sandbox and is torn down after it; the folder is removed. A gateway that does
+  not listen within 10 s, or cannot start, is exit 6 and nothing else starts; one that cannot be
+  stopped is reported as left over (exit 8). Blocked attempts are counted by host for the end
+  output: the total, then `blocked: <host> (<n>), …` for at most 5 hosts, then `+N more`.
 - The relay (T3.3), not yet started by a session: `gateway/relay.py`, standard library only,
   maps `127.0.0.1:18080` to the gateway socket (at most 64 connections; prints `relay: ready`).
   It runs in its own container from ProjectFence's image, which joins the agent's
@@ -144,3 +149,9 @@ All notable changes to this project are documented here. The format follows
 - ADR-0011 amended (T3.3): the agent's container no longer gets the gateway socket folder; only
   the relay container has it. The agent owns its network namespace, so it never sees the host's
   `/sys/class/net`.
+- The gateway's "could not start" error is exit 6 (SANDBOX), as CLI_SPEC § 2 says; it was exit 5
+  (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
+
+### Fixed
+- The gateway's stop removes `gw.sock` only when it is a socket; a failed cleanup during a failed
+  start no longer hides the start error (T3.4).
