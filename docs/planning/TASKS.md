@@ -444,7 +444,7 @@ Detailed in T0.8, from the T0.5 findings and ADR-0011.
   - a forced start failure means no sandbox and exit 6;
   - after any end of the session, no gateway process and no folder is left.
 
-### [ ] T3.5 🧪 Network escape tests
+### [x] T3.5 🧪 Network escape tests
 - **Depends:** T3.4 · **Covers:** TH-09, TH-10, FR-VER-003 (network items)
 - **Files:** `tests/escape/test_network.py`
 - **Do:** port the T0.5 checks to the real ProjectFence wiring:

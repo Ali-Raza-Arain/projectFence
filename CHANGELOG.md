@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Network escape tests (T3.5, owner-run with `PROJECTFENCE_SANDBOX_TESTS=1`): 18 checks on the
+  T3.3 wiring with a busybox agent: only `lo` (also in `/sys/class/net`), no gateway socket or
+  relay process visible, the allowed name passes, everything else is blocked (other names, IP
+  literals, private resolution, direct TCP, DNS, host LAN and loopback listeners with host-side
+  controls).
 - The session's network step (T3.4), not yet called by `run`: `sessions/network.py` starts the
   gateway before the sandbox and is torn down after it; the folder is removed. A gateway that does
   not listen within 10 s, or cannot start, is exit 6 and nothing else starts; one that cannot be
