@@ -4,6 +4,7 @@ from projectfence.cli.text import one_line
 from projectfence.sessions.network import Blocked
 
 NO_HOST = "(bad request)"
+OTHER_HOSTS = "(other hosts)"
 
 
 def blocked_count(blocked: Blocked) -> str:
@@ -13,10 +14,13 @@ def blocked_count(blocked: Blocked) -> str:
 
 
 def blocked_hosts(blocked: Blocked) -> str | None:
-    """The line under it: "blocked: github.com (2), pypi.org (1), +3 more". None if nothing."""
-    if not blocked.top:
+    """The line under it: "blocked: github.com (2), pypi.org (1), +3 more". None if nothing.
+    Past the gateway's limit of distinct hosts, ", (other hosts) (N)" ends the line."""
+    if not blocked.top and not blocked.other:
         return None
     parts = [f"{one_line(host) if host else NO_HOST} ({count})" for host, count in blocked.top]
     if blocked.more:
         parts.append(f"+{blocked.more} more")
+    if blocked.other:
+        parts.append(f"{OTHER_HOSTS} ({blocked.other})")
     return "blocked: " + ", ".join(parts)

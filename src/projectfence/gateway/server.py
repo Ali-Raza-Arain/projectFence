@@ -29,6 +29,7 @@ import concurrent.futures
 import contextlib
 import errno
 import os
+import re
 import stat
 import threading
 import time
@@ -47,6 +48,8 @@ APP = "projectfence"
 SOCKET_NAME = "gw.sock"
 MAX_SOCKET_PATH = 107  # bytes: sun_path is 108, with the final NUL
 MAX_HOST_TEXT = 255
+MAX_BLOCKED_HOSTS = 1000  # distinct hosts counted one by one; later new ones go to blocked_other
+_SESSION_ID = re.compile(r"[a-z0-9]{6}")  # as the audit log (T1.8)
 READY_TIMEOUT = 10.0  # seconds for the gateway to listen before the session gives up (T3.4)
 
 type Streams = tuple[asyncio.StreamReader, asyncio.StreamWriter]
@@ -81,6 +84,8 @@ def _environment_error(message: str, fix: str) -> ProjectFenceError:
 
 def socket_path(environ: Mapping[str, str], session: str) -> Path:
     """The socket's path for ``session``, after checking ``XDG_RUNTIME_DIR``. Creates nothing."""
+    if not _SESSION_ID.fullmatch(session):
+        raise ValueError("a session ID is six lowercase letters and digits")
     value = environ.get("XDG_RUNTIME_DIR", "")
     fix = "start ProjectFence from a normal login session, which sets XDG_RUNTIME_DIR"
     if not os.path.isabs(value):
@@ -156,6 +161,7 @@ class Gateway:
         self._tunnels = 0
         self._stop_lock = threading.Lock()
         self._blocked: collections.Counter[str] = collections.Counter()
+        self._blocked_other = 0
         self._blocked_lock = threading.Lock()
 
     @classmethod
@@ -243,10 +249,20 @@ class Gateway:
         with self._blocked_lock:
             return dict(self._blocked)
 
+    def blocked_other(self) -> int:
+        """Blocked attempts to hosts beyond the first ``MAX_BLOCKED_HOSTS`` distinct ones (memory
+        stays bounded however many names the agent makes up; M3 review, owner decision)."""
+        with self._blocked_lock:
+            return self._blocked_other
+
     def _block(self, host_text: str, port: int, reason: str, decision: Decision | None) -> None:
         key = decision.host if decision is not None and decision.host else host_text
+        key = key[:MAX_HOST_TEXT]
         with self._blocked_lock:
-            self._blocked[key[:MAX_HOST_TEXT]] += 1
+            if key in self._blocked or len(self._blocked) < MAX_BLOCKED_HOSTS:
+                self._blocked[key] += 1
+            else:
+                self._blocked_other += 1
         if decision is not None and decision.host:
             fields: dict[str, object] = {"host": decision.host}
         else:

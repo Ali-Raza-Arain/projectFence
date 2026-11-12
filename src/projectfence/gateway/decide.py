@@ -88,6 +88,9 @@ def public(address: Address) -> bool:
             return public(ipaddress.IPv4Address(int(address) & 0xFFFFFFFF))
         if address in _IPV4_COMPATIBLE or address.is_site_local:
             return False
+    # On Python 3.12, is_global is already False for private, loopback, link-local and reserved
+    # addresses; those four are kept as a backup in case a later Python changes is_global (it
+    # changed between 3.11 and 3.13). A test pins today's behaviour (M3 review, owner decision).
     return address.is_global and not (
         address.is_multicast
         or address.is_private
@@ -105,7 +108,7 @@ def system_resolver(host: str) -> list[str]:
 
 
 def _ip_literal(name: str) -> bool:
-    if name.startswith("["):
+    if name.startswith("["):  # also caught below; kept as a plain, first rule (M3 review)
         return True
     try:
         ipaddress.ip_address(name)

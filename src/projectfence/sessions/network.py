@@ -34,14 +34,18 @@ def start(
 @dataclass(frozen=True)
 class Blocked:
     """Blocked attempts: the total, the most-blocked hosts (at most ``TOP_HOSTS``, most first,
-    then by name) and how many other hosts there were. A host of "" is a request without one.
-    Hosts are raw text: escape them before showing them."""
+    then by name), how many other counted hosts there were, and the attempts to hosts past the
+    gateway's limit of distinct hosts (``other``). A host of "" is a request without one. Hosts
+    are raw text: escape them before showing them."""
 
     total: int
     top: tuple[tuple[str, int], ...]
     more: int
+    other: int = 0
 
 
-def summarize(counts: Mapping[str, int]) -> Blocked:
+def summarize(counts: Mapping[str, int], other: int = 0) -> Blocked:
+    """``counts`` and ``other`` are ``Gateway.blocked()`` and ``Gateway.blocked_other()``."""
     ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
-    return Blocked(sum(counts.values()), tuple(ranked[:TOP_HOSTS]), max(0, len(ranked) - TOP_HOSTS))
+    more = max(0, len(ranked) - TOP_HOSTS)
+    return Blocked(sum(counts.values()) + other, tuple(ranked[:TOP_HOSTS]), more, other)
