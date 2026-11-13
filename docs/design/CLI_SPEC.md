@@ -172,7 +172,8 @@ At the end, it prints (FR-SES-008, FR-NET-007):
 - the number of blocked network attempts, and if there were any, one line naming the most-blocked
   hosts: at most 5, most first, each with its count, then `+N more`. Repeats of a host are
   counted, not listed. A request without a host shows as `(bad request)`. Hosts are escaped
-  (T3.4);
+  (T3.4). The gateway counts at most 1000 distinct hosts; attempts to further new hosts end the
+  line as `(other hosts) (<n>)`, and the total stays exact (M3 review);
 - the log path;
 - the next steps: `projectfence review`, `projectfence apply`, `projectfence discard`.
 

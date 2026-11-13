@@ -158,5 +158,10 @@ All notable changes to this project are documented here. The format follows
   (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
 
 ### Fixed
+- M3 review: the gateway counts at most 1000 distinct blocked hosts, so made-up names cannot grow
+  ProjectFence's memory; later new hosts are counted as `(other hosts)`. The gateway refuses a
+  session ID that is not six lowercase letters and digits before building a path from it. Test
+  listeners are shut down before they are closed (threads left in `accept()` held descriptor
+  numbers and broke a later test).
 - The gateway's stop removes `gw.sock` only when it is a socket; a failed cleanup during a failed
   start no longer hides the start error (T3.4).
