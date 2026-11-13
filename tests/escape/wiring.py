@@ -25,6 +25,10 @@ from projectfence.system.run import Result, run
 RELAY_IMAGE = os.environ.get("PROJECTFENCE_TEST_RELAY_IMAGE", "localhost/pf-spike-relay:t33")
 AGENT_IMAGE = os.environ.get("PROJECTFENCE_TEST_AGENT_IMAGE", "docker.io/library/busybox:1.36")
 RELAY_FILE = Path(relay.__file__)
+# Test-only weakenings for the M3 review's mutation run (owner decision 2026-12-14). Each one
+# removes one control; the escape tests must then fail. Never in product code.
+MUTANT = os.environ.get("PROJECTFENCE_TEST_MUTANT", "")
+MUTANTS = frozenset({"", "socket", "join", "network"})
 _PODMAN_ENV_KEYS = ("HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "USER")
 
 
@@ -58,50 +62,49 @@ class NetworkSandbox:
         return run(["podman", *args], timeout=timeout, env=podman_env(), cwd=self._workdir)
 
     def start(self) -> None:
+        if MUTANT not in MUTANTS:
+            pytest.fail(f"unknown PROJECTFENCE_TEST_MUTANT {MUTANT!r}; one of {sorted(MUTANTS)}")
         for image in (RELAY_IMAGE, AGENT_IMAGE):
             if not self.podman(["image", "exists", image]).ok:
                 pytest.fail(f"escape-test image {image} is missing")
-        self._must(
-            "create",
-            [
-                "create",
-                f"--name={self.agent}",
-                "--network=none",
-                "--userns=keep-id",
-                *hardening(),
-                AGENT_IMAGE,
-                "sleep",
-                "600",
-            ],
-        )
+        relay_rest = [
+            *hardening(),
+            "-v",
+            f"{self._gateway_dir}:/pf/gw:ro",
+            "-v",
+            f"{RELAY_FILE}:/pf/relay.py:ro",
+            RELAY_IMAGE,
+            "python3",
+            "-I",
+            "-S",
+            "/pf/relay.py",
+            "/pf/gw/gw.sock",
+        ]
+        agent_rest = [*hardening(), AGENT_IMAGE, "sleep", "600"]
+        if MUTANT == "join":  # weakened: the relay owns the network and the agent joins it
+            relay_net = ["--network=none", "--userns=keep-id"]
+            self._must("relay", ["run", "-d", f"--name={self.relay}", *relay_net, *relay_rest])
+            self._wait_ready()
+            joined = [f"--network=container:{self.relay}", f"--userns=container:{self.relay}"]
+            self._must("agent", ["run", "-d", f"--name={self.agent}", *joined, *agent_rest])
+            return
+        agent_net = [] if MUTANT == "network" else ["--network=none"]  # weakened: a real network
+        if MUTANT == "socket":  # weakened: the agent also gets the gateway folder
+            agent_rest = ["-v", f"{self._gateway_dir}:/pf/gw:ro", *agent_rest]
+        create = ["create", f"--name={self.agent}", *agent_net, "--userns=keep-id", *agent_rest]
+        self._must("create", create)
         self._must("init", ["init", self.agent])
-        self._must(
-            "relay",
-            [
-                "run",
-                "-d",
-                f"--name={self.relay}",
-                f"--network=container:{self.agent}",
-                f"--userns=container:{self.agent}",
-                *hardening(),
-                "-v",
-                f"{self._gateway_dir}:/pf/gw:ro",
-                "-v",
-                f"{RELAY_FILE}:/pf/relay.py:ro",
-                RELAY_IMAGE,
-                "python3",
-                "-I",
-                "-S",
-                "/pf/relay.py",
-                "/pf/gw/gw.sock",
-            ],
-        )
+        joined = [f"--network=container:{self.agent}", f"--userns=container:{self.agent}"]
+        self._must("relay", ["run", "-d", f"--name={self.relay}", *joined, *relay_rest])
+        self._wait_ready()
+        self._must("start", ["start", self.agent])
+
+    def _wait_ready(self) -> None:
         deadline = time.monotonic() + 10
         while b"relay: ready" not in self.podman(["logs", self.relay]).stdout:
             if time.monotonic() > deadline:
                 pytest.fail("the relay did not print 'relay: ready' within 10 s")
             time.sleep(0.1)
-        self._must("start", ["start", self.agent])
 
     def sh(self, script: str, timeout: float = 30) -> Result:
         """Run ``script`` with the image's ``sh`` inside the agent's container (not on the host)."""
@@ -110,7 +113,8 @@ class NetworkSandbox:
     def close(self) -> None:
         """Remove the relay first: Podman keeps a container whose network another one uses
         (found in the first owner run, T3.5). A failure raises, so the tracker reports it."""
-        for name in (self.relay, self.agent):
+        order = (self.agent, self.relay) if MUTANT == "join" else (self.relay, self.agent)
+        for name in order:
             result = self.podman(["rm", "-f", "-t", "0", "--ignore", name])
             if not result.ok:
                 raise OSError(f"podman rm {name} failed")

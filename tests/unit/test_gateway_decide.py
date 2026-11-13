@@ -200,3 +200,13 @@ def test_the_built_in_names_need_no_policy() -> None:
     assert empty.allows("platform.claude.com")
     assert not empty.allows("claude.com")
     assert not empty.allows("x.api.anthropic.com")
+
+
+@pytest.mark.parametrize(
+    "text", ["10.0.0.1", "127.0.0.1", "169.254.1.1", "240.0.0.1", "::1", "fe80::1", "fc00::1"]
+)
+def test_stdlib_is_global_still_refuses_what_public_also_checks(text: str) -> None:
+    # Covers: TH-10 (helper)
+    # public() also checks these ranges itself, as a backup. If a Python update makes is_global
+    # True for one of them, this fails: review public() before trusting the new behaviour.
+    assert not ipaddress.ip_address(text).is_global

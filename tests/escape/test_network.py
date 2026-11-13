@@ -23,6 +23,7 @@ from projectfence.audit import AuditLog
 from projectfence.gateway import Allowlist
 from projectfence.gateway.server import Gateway, Streams
 from projectfence.system.tracker import Tracker
+from support.sockets import stop_listener
 
 pytestmark = pytest.mark.escape
 
@@ -94,7 +95,7 @@ def env(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Env]:
     finally:
         leftovers = tracker.teardown()
         log.close()
-        echo.close()
+        stop_listener(echo)
         left = sandbox.left_over()
         folder_left = gateway.path.parent.exists()
         shutil.rmtree(runtime, ignore_errors=True)

@@ -15,8 +15,17 @@ from projectfence.audit import AuditLog
 from projectfence.gateway import Allowlist, relay
 from projectfence.gateway.server import Gateway, Limits, Streams
 from projectfence.system.tracker import Tracker
+from support.sockets import stop_listener
 
 RELAY_FILE = Path(relay.__file__)
+_SERVERS: list[socket.socket] = []
+
+
+@pytest.fixture(autouse=True)
+def _stop_servers() -> Iterator[None]:
+    yield
+    while _SERVERS:
+        stop_listener(_SERVERS.pop())
 
 
 class _UnixServer:
@@ -27,6 +36,7 @@ class _UnixServer:
         self.sock.bind(str(path))
         self.sock.listen(16)
         self.handler = handler
+        _SERVERS.append(self.sock)
         threading.Thread(target=self._serve, daemon=True).start()
 
     def _serve(self) -> None:
@@ -70,7 +80,7 @@ def sock_path(tmp_path: Path) -> Path:
 def relay_port(sock_path: Path) -> Iterator[int]:
     listener, port = _start_relay(sock_path)
     yield port
-    listener.close()
+    stop_listener(listener)
 
 
 def _client(port: int) -> socket.socket:
@@ -141,7 +151,7 @@ def test_over_the_limit_a_new_connection_is_closed(sock_path: Path) -> None:
         assert data == b"held"
     finally:
         release.set()
-        listener.close()
+        stop_listener(listener)
 
 
 # Covers: FR-NET-001 (part)
@@ -187,10 +197,10 @@ def test_through_the_real_gateway(tmp_path: Path) -> None:
             sock.sendall(b"CONNECT example.com:443 HTTP/1.1\r\n\r\n")
             assert sock.recv(4096).startswith(b"HTTP/1.1 403")
     finally:
-        listener.close()
+        stop_listener(listener)
         gateway.stop()
         log.close()
-        echo.close()
+        stop_listener(echo)
 
 
 # Covers: FR-NET-001 (part)

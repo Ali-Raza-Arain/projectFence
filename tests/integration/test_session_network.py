@@ -85,12 +85,16 @@ def test_gateway_first_torn_down_after_the_sandbox_nothing_left(
 
 
 # Covers: FR-NET-008, NFR-SEC-003 (part)
+@pytest.mark.parametrize("kind", ["folder", "file"])
 def test_a_gateway_that_cannot_listen_is_exit_6_and_no_sandbox(
-    environ: dict[str, str], log: AuditLog
+    environ: dict[str, str], log: AuditLog, kind: str
 ) -> None:
     folder = _session_dir(environ)
     folder.mkdir(parents=True, mode=0o700)
-    (folder / "gw.sock").mkdir()  # a folder where the socket must go: bind fails
+    if kind == "folder":  # something where the socket must go: bind fails
+        (folder / "gw.sock").mkdir()
+    else:
+        (folder / "gw.sock").write_text("not ours")
     tracker = Tracker()
     sandbox_started = False
     with pytest.raises(ProjectFenceError) as caught:
@@ -99,7 +103,7 @@ def test_a_gateway_that_cannot_listen_is_exit_6_and_no_sandbox(
     assert caught.value.category is Category.SANDBOX
     assert not sandbox_started
     # Not ours: left in place, and the gateway stays tracked so the teardown names it (exit 8).
-    assert (folder / "gw.sock").is_dir()
+    assert (folder / "gw.sock").exists()  # never removed: only a socket is (M3 review)
     assert [left.name for left in tracker.teardown()] == [f"gateway {folder / 'gw.sock'}"]
 
 
@@ -139,8 +143,8 @@ def test_blocked_attempts_are_counted_by_host(environ: dict[str, str], log: Audi
     tracker = Tracker()
     gateway = network.start(environ, SESSION, [], log.write, tracker=tracker)
     try:
-        for _ in range(2):
-            assert _ask(gateway.path, b"CONNECT github.com:443 HTTP/1.1\r\n\r\n").startswith(
+        for target in (b"github.com", b"GitHub.com."):  # counted under the checked name
+            assert _ask(gateway.path, b"CONNECT " + target + b":443 HTTP/1.1\r\n\r\n").startswith(
                 b"HTTP/1.1 403"
             )
         _ask(gateway.path, b"CONNECT 10.0.0.1:443 HTTP/1.1\r\n\r\n")
@@ -177,3 +181,30 @@ def test_summary_wording_for_none_and_one() -> None:
     assert blocked_count(summarize({})) == "0 network attempts blocked"
     assert blocked_hosts(summarize({})) is None
     assert blocked_count(summarize({"x.org": 1})) == "1 network attempt blocked"
+
+
+# Covers: FR-NET-007, TH-09 (helper)
+def test_distinct_hosts_are_capped_and_the_rest_counted_together(
+    environ: dict[str, str], log: AuditLog, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(server, "MAX_BLOCKED_HOSTS", 2)
+    tracker = Tracker()
+    gateway = network.start(environ, SESSION, [], log.write, tracker=tracker)
+    try:
+        for host in (b"a.org", b"b.org", b"c.org", b"d.org", b"a.org"):
+            _ask(gateway.path, b"CONNECT " + host + b":443 HTTP/1.1\r\n\r\n")
+        counts, other = gateway.blocked(), gateway.blocked_other()
+    finally:
+        tracker.teardown()
+    assert counts == {"a.org": 2, "b.org": 1}  # a known host is still counted past the limit
+    assert other == 2
+    blocked = summarize(counts, other)
+    assert blocked_count(blocked) == "5 network attempts blocked"
+    assert blocked_hosts(blocked) == "blocked: a.org (2), b.org (1), (other hosts) (2)"
+
+
+# Covers: FR-NET-008 (helper)
+@pytest.mark.parametrize("session", ["../x12", "ab/cde", "ABCDEF", "abc"])
+def test_a_bad_session_id_never_becomes_a_path(environ: dict[str, str], session: str) -> None:
+    with pytest.raises(ValueError):
+        server.socket_path(environ, session)

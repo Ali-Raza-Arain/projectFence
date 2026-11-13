@@ -17,6 +17,7 @@ from projectfence.errors import Category, ProjectFenceError
 from projectfence.gateway import Allowlist
 from projectfence.gateway.server import Gateway, Limits, Streams, socket_path
 from projectfence.system.tracker import Tracker
+from support.sockets import stop_listener
 
 SESSION = "abc123"
 RLO = chr(0x202E)
@@ -88,7 +89,7 @@ def environ(tmp_path: Path, runtime: Path) -> dict[str, str]:
 def upstream() -> Iterator[_Upstream]:
     up = _Upstream()
     yield up
-    up.server.close()
+    stop_listener(up.server)
 
 
 class _Env:
@@ -241,6 +242,7 @@ def test_a_block_does_not_end_the_session(gw: _Env) -> None:
         b"CONNECT pypi.org HTTP/1.1\r\n\r\n",
         b"CONNECT pypi.org:99999 HTTP/1.1\r\n\r\n",
         b"hi\r\n\r\n",
+        b"CONNECT pypi.org:443 HTTP/2.0\r\n\r\n",  # only HTTP/1.0 and 1.1 (M3 review)
     ],
 )
 def test_a_malformed_request_is_400(gw: _Env, head: bytes) -> None:
