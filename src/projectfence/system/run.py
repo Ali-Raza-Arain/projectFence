@@ -9,6 +9,11 @@
 - The environment starts empty, with only ``PATH``, ``LANG`` and ``LC_ALL``. Anything else must be
   passed explicitly. The caller's environment, which can hold secrets, is never inherited.
 
+``run_attached`` is the one exception to capturing and timeouts: it gives a program the real
+terminal (FR-SBX-009, owner decision 2026-12-14, T4.1). It stays in ProjectFence's own process
+group, so the terminal's keystrokes and Ctrl+C reach it, and it has no timeout: ``wait`` returns
+when it ends. The environment rule is the same.
+
 ``tests/unit/test_no_shell.py`` fails the build if any other module starts a program.
 """
 
@@ -126,6 +131,57 @@ def run(
             f"{name} {how}", "try again; if it keeps happening, report it", category
         )
     return result
+
+
+class Attached:
+    """A program started by ``run_attached``: ``wait`` for its exit code, or ``kill`` it."""
+
+    def __init__(self, proc: "subprocess.Popen[bytes]") -> None:
+        self._proc = proc
+
+    @property
+    def pid(self) -> int:
+        return self._proc.pid
+
+    def wait(self) -> int:
+        """Block until the program ends; its exit code, negative if a signal ended it."""
+        return self._proc.wait()
+
+    def kill(self, timeout: float = 10) -> None:
+        """Kill the program if it still runs, and reap it. Safe to call more than once."""
+        if self._proc.poll() is None:
+            with contextlib.suppress(ProcessLookupError):
+                self._proc.kill()
+            self._proc.wait(timeout=timeout)
+
+
+def run_attached(
+    args: Sequence[str],
+    *,
+    env: Mapping[str, str] | None = None,
+    cwd: str | Path | None = None,
+) -> Attached:
+    """Start ``args`` on the caller's terminal (stdin, stdout and stderr are inherited) and
+    return at once. Nothing is captured and there is no timeout. ``env`` works as in ``run``."""
+    argv = _check_args(args)
+    environment = {**BASE_ENV, **(env or {})}
+    name = os.path.basename(argv[0])
+    executable = shutil.which(argv[0], path=environment.get("PATH", ""))
+    if executable is None:
+        raise ProjectFenceError(
+            f"{name} was not found",
+            f"install {name}, or check that it is on PATH",
+            Category.ENVIRONMENT,
+        )
+    proc = subprocess.Popen(  # the second allowed call: the terminal stays attached
+        argv,
+        executable=executable,
+        env=environment,
+        cwd=cwd,
+        shell=False,
+        close_fds=True,
+    )
+    return Attached(proc)
 
 
 def _kill_group(proc: "subprocess.Popen[bytes]") -> None:
