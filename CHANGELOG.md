@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The Podman runtime (T4.1), not yet called by `run`. Claude Code's exit code comes from
+  `podman wait`, because the attached client can report 0 for an agent that was killed: `sandbox.start` creates the agent's
+  container (`--network=none`, rootless, all capabilities dropped, no new privileges, read-only
+  root, policy limits, only the listed environment, `--pull=never`), starts the relay into its
+  namespaces, waits for `relay: ready`, then starts Claude Code with the terminal attached.
+  Read-only files are bind-mounted read-only one by one (symlinks are not mounted); every podman
+  call runs in the session folder. `stop` removes the relay, then the agent (safe twice);
+  `find_leftovers` lists ProjectFence's labelled containers. `prerequisites` reports Podman,
+  subordinate IDs, cgroup delegation, the image and the pinned binary (shown by `check` from
+  T4.7). Containers are named `projectfence-<id>` and `projectfence-<id>-relay`; the default
+  image is `localhost/projectfence/default:latest` (built by `update`, T4.2).
 - Network escape tests (T3.5, owner-run with `PROJECTFENCE_SANDBOX_TESTS=1`): 18 checks on the
   T3.3 wiring with a busybox agent: only `lo` (also in `/sys/class/net`), no gateway socket or
   relay process visible, the allowed name passes, everything else is blocked (other names, IP

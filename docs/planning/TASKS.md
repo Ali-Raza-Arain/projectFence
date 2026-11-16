@@ -464,7 +464,7 @@ Detailed in T0.8, from the T0.5 findings and ADR-0011.
 
 Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
 
-### [ ] T4.1 🧪 Podman runtime
+### [x] T4.1 🧪 Podman runtime
 - **Depends:** T1.5, T1.7, T2.7 · **Covers:** FR-SBX-001 – 009, FR-SBX-012, FR-SBX-013, TH-25
 - **Files:** `src/projectfence/sandbox/`, tests
 - **Do:**
