@@ -18,6 +18,7 @@ from projectfence.cli.crash import describe_exception, write_crash_log
 from projectfence.cli.init_command import INIT
 from projectfence.cli.registry import HANDLER_KEY, Command, add_commands
 from projectfence.cli.text import one_line
+from projectfence.cli.update_command import UPDATE
 from projectfence.errors import (
     Category,
     ExitCode,
@@ -35,7 +36,7 @@ NOTHING_YET = "In development: no commands are implemented yet."
 HELP_FIX = "run 'projectfence --help' to see the usage"
 
 # The implemented commands, in the order --help lists them.
-COMMANDS: list[Command] = [INIT, CHECK]
+COMMANDS: list[Command] = [INIT, CHECK, UPDATE]
 
 
 class _Parser(argparse.ArgumentParser):

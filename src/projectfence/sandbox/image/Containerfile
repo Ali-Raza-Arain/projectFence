@@ -1,0 +1,8 @@
+# ProjectFence's default sandbox image (D56, FR-SBX-014). Built only by `projectfence update`.
+# It also runs the network relay, which needs python3 (ARCHITECTURE § 6).
+FROM docker.io/library/ubuntu:24.04
+LABEL io.projectfence.image="default"
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates git python3 \
+ && rm -rf /var/lib/apt/lists/*
