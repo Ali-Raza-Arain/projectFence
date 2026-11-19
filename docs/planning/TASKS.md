@@ -480,7 +480,7 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
   - sandbox tests: the T0.2 boundary checks pass through this code;
   - an OOM inside a session leaves no file outside the session folder.
 
-### [ ] T4.2 🧪 `update`: pinned binary and default image
+### [x] T4.2 🧪 `update`: pinned binary and default image
 - **Depends:** T4.1 · **Covers:** FR-SBX-010, FR-SBX-011, FR-SBX-014, NFR-COMP-002
 - **Files:** `src/projectfence/sandbox/image/` (Containerfile), `src/projectfence/cli/`, tests
 - **Do:**

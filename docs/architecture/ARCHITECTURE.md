@@ -104,7 +104,7 @@ Dependencies point downward only:
 | └ `apply/` | Backup and journal, only while an apply runs or after it was interrupted | 0700 | Never |
 | Credentials file | `$XDG_DATA_HOME/projectfence/auth/.credentials.json` | 0600 in a 0700 folder | Only this file, mounted into the project's Claude config folder (D57) |
 | Per-project Claude config | `$XDG_DATA_HOME/projectfence/claude/<project-id>/` (Claude Code's settings, history and onboarding state for this project only) | 0700 | Yes, as `CLAUDE_CONFIG_DIR` (FR-AUTH-006) |
-| Pinned Claude Code binary | `$XDG_DATA_HOME/projectfence/claude-bin/<version>` (copied by `update`) | 0755 file in a 0700 folder | Yes, read-only (FR-SBX-010) |
+| Pinned Claude Code binary | `$XDG_DATA_HOME/projectfence/claude-bin/<version>` (copied by `update`), and `claude-bin/current` (0600) naming the version in use | 0755 file in a 0700 folder | Yes, read-only (FR-SBX-010) |
 | Gateway socket | `$XDG_RUNTIME_DIR/projectfence/<session-id>/gw.sock`. The folder is short, because socket paths are limited to 108 bytes | 0700 folder | Never. Only the relay container sees the folder, read-only (ADR-0011, § 6) |
 | Per-project lock | `$XDG_DATA_HOME/projectfence/locks/<project-id>` | 0600 | Never |
 | Policy approvals | `$XDG_DATA_HOME/projectfence/approvals/<project-id>`: the SHA-256 of the last approved policy file (FR-POL-011) | 0600 | Never |

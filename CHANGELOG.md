@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `projectfence update` (T4.2): copies the host's native Claude Code binary into
+  `claude-bin/<version>` (its version read by running the copy in a throwaway home), records it
+  in `claude-bin/current` and deletes older copies; then builds
+  `localhost/projectfence/default:latest` from `ubuntu:24.04` with git, Python 3 and CA
+  certificates (30-minute timeout; only our previous image is removed). Prints
+  `Claude Code: <old> -> <new> (pinned)` and `sandbox image: … (built)`; exit 5 without a usable
+  `claude`, exit 6 if the build fails (podman's last lines shown, escaped).
 - The Podman runtime (T4.1), not yet called by `run`. Claude Code's exit code comes from
   `podman wait`, because the attached client can report 0 for an agent that was killed: `sandbox.start` creates the agent's
   container (`--network=none`, rootless, all capabilities dropped, no new privileges, read-only

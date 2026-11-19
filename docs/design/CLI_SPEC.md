@@ -257,8 +257,26 @@ Prepares what sessions run, and changes nothing else (FR-SBX-010, FR-SBX-014):
 
 1. Copies the Claude Code CLI found on the host (`claude` on PATH, resolved) into ProjectFence's
    data folder as the pinned binary, and prints the old and the new version.
-2. Builds or refreshes the default sandbox image locally, from `ubuntu:24.04` with git and
-   Python 3.
+   - Only a native binary is accepted; an npm install (a script) cannot run in the sandbox.
+   - The version comes from running the copy with `--version`, with an empty environment and an
+     empty throwaway `HOME` (the host's `~/.claude` is never read). It must look like `1.2.3`.
+   - `claude-bin/current` records the version; older copies are deleted after success.
+2. Builds or refreshes the default sandbox image `localhost/projectfence/default:latest`
+   locally, from `ubuntu:24.04` (by tag, `--pull=newer`) with git, Python 3 and CA
+   certificates. The build has a 30-minute timeout. Afterwards only ProjectFence's previous
+   image is removed (by ID), never other images.
+
+Output (owner decisions 2026-12-14, T4.2):
+
+```
+Claude Code: 2.1.300 -> 2.1.319 (pinned)
+building the sandbox image (this can take a few minutes)...
+sandbox image: localhost/projectfence/default:latest (built)
+```
+
+The first time the old version is `none`; with the same version the line is
+`Claude Code: 2.1.319 (unchanged)`. If the build fails, podman's last 10 lines are shown on stderr
+(escaped, each after `  | `), then the error.
 
 This is the only command in which ProjectFence itself uses the network: it may download the base
 image and the packages (NFR-SEC-002). How long `update` takes depends on that download.
