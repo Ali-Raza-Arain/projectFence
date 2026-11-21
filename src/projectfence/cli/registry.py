@@ -27,9 +27,11 @@ class Command:
     summary: str
     handler: Handler
     configure: Configure = field(default=_no_options)
+    recovers: bool = True  # recover leftover sessions first (every command but check, T4.4)
 
 
 HANDLER_KEY = "_projectfence_handler"
+RECOVERS_KEY = "_projectfence_recovers"
 
 
 def add_commands(parser: argparse.ArgumentParser, commands: Sequence[Command]) -> None:
@@ -40,4 +42,4 @@ def add_commands(parser: argparse.ArgumentParser, commands: Sequence[Command]) -
     for command in commands:
         child = sub.add_parser(command.name, help=command.summary, description=command.summary)
         command.configure(child)
-        child.set_defaults(**{HANDLER_KEY: command.handler})
+        child.set_defaults(**{HANDLER_KEY: command.handler, RECOVERS_KEY: command.recovers})

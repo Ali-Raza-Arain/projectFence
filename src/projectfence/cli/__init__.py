@@ -17,7 +17,7 @@ from projectfence.cli.check_command import CHECK
 from projectfence.cli.crash import describe_exception, write_crash_log
 from projectfence.cli.init_command import INIT
 from projectfence.cli.logout_command import LOGOUT
-from projectfence.cli.registry import HANDLER_KEY, Command, add_commands
+from projectfence.cli.registry import HANDLER_KEY, RECOVERS_KEY, Command, add_commands
 from projectfence.cli.text import one_line
 from projectfence.cli.update_command import UPDATE
 from projectfence.errors import (
@@ -27,6 +27,7 @@ from projectfence.errors import (
     ProjectFenceError,
     signal_exit_code,
 )
+from projectfence.sessions import recovery
 from projectfence.system.signals import SignalGuard
 from projectfence.system.tracker import TRACKER, Leftover
 
@@ -74,8 +75,22 @@ def _dispatch(args: argparse.Namespace) -> int:
             fix="run 'projectfence --help' to see what is available",
             category=Category.USAGE,
         )
+    if getattr(args, RECOVERS_KEY, False):
+        _recover()
     code: int = handler(args)
     return code
+
+
+def _recover() -> None:
+    """Recover leftover sessions before the command (SESSION_SPEC § 2, FR-SES-004)."""
+    try:
+        lines = recovery.messages(recovery.recover(os.environ))
+    except OSError:
+        lines = ["warning: leftover sessions could not be checked"]
+    if sys.stderr is not None:
+        with contextlib.suppress(OSError, ValueError):
+            for line in lines:
+                sys.stderr.write(one_line(line) + "\n")
 
 
 def _run(argv: list[str]) -> int:

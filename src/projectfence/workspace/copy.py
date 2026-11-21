@@ -133,6 +133,14 @@ def _remove_tree(path: Path) -> None:
         shutil.rmtree(path)
 
 
+def remove_session_folder(environ: Mapping[str, str], session_id: str) -> None:
+    """Remove a session folder whose session never started an agent (a failed or stuck setup,
+    SESSION_SPEC § 2). Never follows links; missing is fine."""
+    if not SESSION_ID.fullmatch(session_id):
+        raise ValueError("a session ID is six lowercase letters and digits")
+    _remove_tree(data_home(environ) / APP / "sessions" / session_id)
+
+
 def create_session_folder(environ: Mapping[str, str], session_id: str) -> tuple[Path, Handle]:
     """Create the new session folder with an empty ``workspace/`` in it, both 0700.
 

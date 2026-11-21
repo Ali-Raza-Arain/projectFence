@@ -136,4 +136,5 @@ CHECK = Command(
     summary="check the machine and the project's policy; changes nothing",
     handler=run_check,
     configure=_configure,
+    recovers=False,  # check never changes anything (FR-ENV-003)
 )

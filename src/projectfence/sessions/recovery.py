@@ -1,0 +1,100 @@
+"""Recovery at the start of every command except ``check`` (SESSION_SPEC § 2, FR-SES-004, T4.4).
+
+For each kept session:
+- ``running`` with a dead owner is ``stale``: its sandbox is removed, and it becomes ``ended``.
+  The workspace is always kept (N1).
+- ``failed``: the record and its folder are removed (no agent work exists).
+- ``creating`` or ``ready`` with a dead owner is treated as ``failed`` (owner decision
+  2026-12-14): its containers are removed (Podman only for ``ready``), then its folder.
+- A record that cannot be read is reported and left as is.
+
+Podman is used only for those sessions, never on every command (owner decision 2026-12-14).
+A sandbox that cannot be removed is reported; the session stays ``stale`` for the next try.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+
+from projectfence.errors import ProjectFenceError
+from projectfence.sandbox import podman
+from projectfence.sessions import records
+from projectfence.sessions.records import BadRecord, Record, State
+from projectfence.workspace.copy import remove_session_folder
+
+RemoveSandbox = Callable[[str, Mapping[str, str]], None]
+
+
+def remove_sandbox(session_id: str, environ: Mapping[str, str]) -> None:
+    """Remove the session's containers (relay first; missing is fine). Raises
+    ``ProjectFenceError`` if one is left."""
+    sandbox = podman.Sandbox.for_session(
+        session_id, records.sessions_folder(environ) / session_id, environ
+    )
+    podman.stop(sandbox)
+
+
+@dataclass
+class Report:
+    recovered: list[str] = field(default_factory=list)  # stale → ended
+    cleaned: list[str] = field(default_factory=list)  # failed or stuck setup, removed
+    unreadable: list[str] = field(default_factory=list)
+    left: list[str] = field(default_factory=list)  # sandbox could not be removed
+
+
+def _alive(record: Record) -> bool:
+    return records.owner_alive(record.owner)
+
+
+def _clean_setup(environ: Mapping[str, str], record: Record, remove: RemoveSandbox) -> None:
+    if record.state is State.READY:
+        remove(record.id, environ)
+    remove_session_folder(environ, record.id)
+
+
+def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) -> Report:
+    remove = remove or remove_sandbox
+    report = Report()
+    for session_id in records.session_ids(environ):
+        try:
+            record = records.read(environ, session_id)
+        except BadRecord:
+            report.unreadable.append(session_id)
+            continue
+        try:
+            if record.state is State.FAILED:
+                remove_session_folder(environ, session_id)
+                report.cleaned.append(session_id)
+            elif record.state in (State.CREATING, State.READY) and not _alive(record):
+                _clean_setup(environ, record, remove)
+                report.cleaned.append(session_id)
+            elif record.state is State.RUNNING and not _alive(record):
+                record = record.moved_to(State.STALE)
+                records.write(environ, record)
+                remove(session_id, environ)
+                records.write(environ, record.moved_to(State.ENDED))
+                report.recovered.append(session_id)
+            elif record.state is State.STALE:  # an earlier removal failed: try again
+                remove(session_id, environ)
+                records.write(environ, record.moved_to(State.ENDED))
+                report.recovered.append(session_id)
+        except (ProjectFenceError, OSError):
+            report.left.append(session_id)
+    return report
+
+
+def messages(report: Report) -> list[str]:
+    """The lines the CLI prints on stderr (owner decision 2026-12-14)."""
+    lines = []
+    for session_id in report.recovered:
+        lines.append(
+            f"recovered session {session_id}: ProjectFence was stopped; its sandbox was removed"
+        )
+        lines.append(f"  the workspace is kept: review it with 'projectfence review {session_id}'")
+    for session_id in report.left:
+        lines.append(
+            f"warning: session {session_id}: its leftovers could not be removed; "
+            "the next command tries again"
+        )
+    for session_id in report.unreadable:
+        lines.append(f"warning: session {session_id}: its record cannot be read; left as is")
+    return lines
