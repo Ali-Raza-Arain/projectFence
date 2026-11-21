@@ -251,6 +251,17 @@ workspace and data (FR-DIS-001, FR-DIS-002). The audit log is kept (FR-AUD-004).
 
 Asks for confirmation, then deletes the stored subscription login (FR-AUTH-005). Exit 0.
 
+- It deletes every stored login: `auth/.credentials.json`, and the `.credentials.json` in each
+  project's config folder (an empty mount point, or a login made there in an `--api-key-env`
+  session). Project settings and history stay (owner decision 2026-12-14, T4.3).
+- With nothing stored it asks nothing and prints `not logged in; nothing to delete`.
+
+```
+Delete the stored Claude Code login? [y/N] y
+logged out: the stored login was deleted
+project settings and history stay in ~/.local/share/projectfence/claude/
+```
+
 ### 3.9 `update`
 
 Prepares what sessions run, and changes nothing else (FR-SBX-010, FR-SBX-014):

@@ -493,7 +493,7 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
   - `update` works on the owner's machine (the owner runs it, because it downloads);
   - `run` uses the pinned binary even after the host's Claude Code updates itself.
 
-### [ ] T4.3 Login and per-project Claude config
+### [x] T4.3 Login and per-project Claude config
 - **Depends:** T4.1 · **Covers:** FR-AUTH-001 – 006, D57
 - **Files:** `src/projectfence/auth/`, tests
 - **Do:**

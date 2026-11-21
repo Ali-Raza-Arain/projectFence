@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Login storage and `projectfence logout [--yes]` (T4.3): one private credentials file
+  (`auth/.credentials.json`, 0600 in 0700), mounted alone into a per-project Claude config
+  folder `claude/<project-id>/`; Claude Code writes the login into it in place (owner spike: a
+  second session shows no login, theme or trust screen). `logout` deletes every stored login and
+  keeps project history. `ANTHROPIC_API_KEY` is read for `--api-key-env` (exit 5 if unset; the
+  flag arrives with `run`, T4.5).
 - `projectfence update` (T4.2): copies the host's native Claude Code binary into
   `claude-bin/<version>` (its version read by running the copy in a throwaway home), records it
   in `claude-bin/current` and deletes older copies; then builds
