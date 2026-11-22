@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Session records, the project lock and recovery (T4.4), used by `run` from T4.5: random
+  six-character IDs, `session.json` (0600, atomic; owner = PID and process start time), the
+  state rules of SESSION_SPEC § 2, and a `flock` per project (`locks/<project-id>`; a second
+  session is exit 7). Every command except `check` first recovers leftovers: a killed `running`
+  session's sandbox is removed and it becomes `ended` (workspace kept); failed or stuck setups
+  are removed; an unreadable record is reported and kept.
 - Login storage and `projectfence logout [--yes]` (T4.3): one private credentials file
   (`auth/.credentials.json`, 0600 in 0700), mounted alone into a per-project Claude config
   folder `claude/<project-id>/`; Claude Code writes the login into it in place (owner spike: a

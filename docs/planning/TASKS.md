@@ -506,7 +506,7 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
   - a session in another project cannot see the first project's history;
   - the host's `~/.claude` is never read.
 
-### [ ] T4.4 Session records, lock and recovery
+### [x] T4.4 Session records, lock and recovery
 - **Depends:** T1.7, T2.7 · **Covers:** FR-SES-002, FR-SES-004, FR-SES-007
 - **Files:** `src/projectfence/sessions/`, tests
 - **Do:** IDs, `session.json`, the states and the recovery rule of SESSION_SPEC § 2, and the

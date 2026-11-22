@@ -25,15 +25,28 @@ are handled, which files review highlights, and the audit log format.
 | `project_root` | Real path of the original repository root |
 | `created`, `ended` | Timestamps (UTC, RFC 3339) |
 | `state` | One of the states below |
-| `pid` | The ProjectFence process that owns the running session |
-| `runtime` | The runtime name, plus the handle to find and stop the sandbox |
+| `owner` | The ProjectFence process that owns the session: its PID and its start time (from `/proc/<pid>/stat`), so a reused PID never counts as the owner (owner decision 2026-12-14, T4.4) |
+| `runtime` | The runtime name. The handle to find and stop the sandbox is the session ID (container names, T4.1) |
+| `format` | The record format version (1) |
 | `changed_files` | Number of changed files, recorded when the session ends |
 | `claude_version` | The Claude Code version in the sandbox |
 
 **Recovery.** Every command except `check` (which never changes anything, FR-ENV-003) starts by:
 - removing the sandboxes of `stale` sessions;
 - moving those sessions to `ended`;
+- removing `failed` sessions, and sessions stuck in `creating` or `ready` whose owner is dead
+  (treated as `failed`: no agent has run, so nothing of value is lost; `run` writes `running`
+  before it starts the agent; owner decision 2026-12-14, T4.4);
 - warning about any interrupted apply.
+
+Podman is called only for those sessions. A record that cannot be read is reported and left as
+is. A sandbox that cannot be removed is reported; the session stays `stale` and the next command
+tries again. Each recovered session prints, on stderr:
+
+```
+recovered session k3f9qa: ProjectFence was stopped; its sandbox was removed
+  the workspace is kept: review it with 'projectfence review k3f9qa'
+```
 
 An interrupted apply is never restored automatically; `apply <id> --restore` restores it.
 
