@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProjectFence: how it works, in pictures</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#10183a,#e8ecf7);--band:#0b1f4b;--acc:#e0115f;--teal:#0f9d8a;--soft:light-dark(#f2f4f9,#0e1a3a);--line:light-dark(#d6dbe8,#22305a);--link:light-dark(#2f6fdd,#8fb3ff)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Red Hat Text",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,Helvetica,Arial,sans-serif;line-height:1.15;margin:0}
+a{color:var(--link)}
+header{background:var(--band);color:#fff;padding:32px 20px 28px}
+header div,main>section,nav div{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.5vw,46px);font-weight:900}
+header p{max-width:72ch;margin:12px 0 0;color:#cfd7ee}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+nav div{display:flex;gap:6px;padding:10px 20px;overflow-x:auto;white-space:nowrap}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:5px 12px;border-radius:16px;background:var(--soft)}
+nav a:hover,nav a:focus-visible{background:var(--band);color:#fff}
+main>section{padding:36px 20px;border-bottom:1px solid var(--line)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:12px}
+h2 small{display:block;font-size:14px;font-weight:500;opacity:.7;margin-bottom:4px}
+.short{background:var(--soft);border-left:6px solid var(--acc);padding:12px 16px;margin:0 0 18px;max-width:80ch}
+.short b{color:var(--acc)}
+figure{margin:0 0 18px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px}
+figure img{display:block;width:100%;height:auto}
+figure figcaption{font-size:13px;color:#4a5578;padding:6px 6px 2px}
+.detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:8px 32px}
+.detail h3{font-size:18px;margin:6px 0 4px}
+.detail ul{margin:0;padding-left:20px}
+.detail li{margin:3px 0}
+.src{font-size:14px;opacity:.85;margin-top:12px}
+code{font-size:.92em;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.intro{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.intro div{background:var(--soft);padding:16px;border-top:4px solid var(--band)}
+.intro div.hot{border-top-color:var(--acc)}
+.intro h3{font-size:19px;margin-bottom:6px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:"Red Hat Display",system-ui,sans-serif}
+.ok{color:var(--teal);font-weight:700}.no{opacity:.7}
+.scroll{overflow-x:auto}
+footer{max-width:1240px;margin:0 auto;padding:24px 20px 48px;font-size:14px;opacity:.8}
+</style>
+</head>
+<body>
+<header><div>
+<h1>ProjectFence, in pictures</h1>
+<p>ProjectFence runs Claude Code on a protected copy of your project. The agent never sees your secrets, can reach only the sites you allow, and its changes reach your real project only after you review and approve them. This page explains the whole design with eleven pictures. Each one has a short version and a detailed version.</p>
+</div></header>
+<nav><div>
+<a href="#start">Start here</a><a href="#compare">1 Without / with</a><a href="#overview">2 Overview</a><a href="#components">3 Components</a><a href="#sandbox">4 Sandbox</a><a href="#copy">5 Copy</a><a href="#network">6 Network</a><a href="#storage">7 Storage</a><a href="#changes">8 Change set</a><a href="#timeline">9 Timeline</a><a href="#states">10 States</a><a href="#apply">11 Apply</a><a href="#commands">Commands</a>
+</div></nav>
+<main>
+
+<section id="start">
+<h2>Start here: the idea in one minute</h2>
+<div class="intro">
+<div><h3>The problem</h3><p>An AI coding agent runs with your rights. It can read <code>~/.ssh</code>, cloud keys and <code>.env</code> files, reach any server, and change your project at once. One bad prompt, or one bad package, is enough to leak a key or break the code.</p></div>
+<div><h3>The idea</h3><p>Give the agent a <b>copy</b> of the project without secrets. Put it in a <b>fence</b> with no network except an allowlist. When it is done, you <b>review</b> the changes and <b>apply</b> them yourself.</p></div>
+<div class="hot"><h3>Two promises</h3><p><b>1.</b> The original project is never damaged.<br><b>2.</b> Secrets never enter the sandbox: excluded files, git history, host credentials and the host environment.</p></div>
+</div>
+<p class="src">These pictures show the <b>final design</b> as the specs describe it, not how much of it is built today. When a spec changes, the pictures are updated with it. What it does not cover is listed in <a href="../security/SECURITY_MODEL.md">SECURITY_MODEL § 4</a>. If this page and a spec disagree, the spec wins.</p>
+</section>
+
+<section id="compare">
+<h2><small>Picture 1</small>Without the fence, and with it</h2>
+<p class="short"><b>In short:</b> the same agent, two setups. Without ProjectFence it can reach everything you can. With it, the worst case is a messy copy that you throw away.</p>
+<figure><img src="img/01-without-and-with.svg" alt="Left: Claude Code on the host can read keys and secrets, reach any host and change the real project. Right: inside the fence it sees only a copy, reaches only listed sites, and changes arrive only after review."><figcaption>Magenta means risk, teal means safe.</figcaption></figure>
+<div class="detail">
+<div><h3>Without the fence (left)</h3><ul>
+<li>Claude Code runs as your user, so it can read <code>~/.ssh</code>, <code>~/.aws</code> and every <code>.env</code> file.</li>
+<li>It can connect to any host on any port, including your LAN.</li>
+<li>Its edits land in the real project at once. There is no review step.</li>
+</ul></div>
+<div><h3>With ProjectFence (right)</h3><ul>
+<li>Your home folder and credentials are not in the sandbox at all. They are absent, not just denied.</li>
+<li>The agent works on a workspace copy that has no secrets.</li>
+<li>The only way out to the network is the gateway, and it allows only listed sites.</li>
+<li>Changes reach the real project only after you review them and say yes.</li>
+</ul></div>
+</div>
+</section>
+
+<section id="overview">
+<h2><small>Picture 2</small>The whole design on one picture</h2>
+<p class="short"><b>In short:</b> the project is filtered into a copy (1–3). Claude Code works on it in the fence (4) with network only through the gateway (5). Its work comes back as a change set (6) that you review (7) and apply (8). Apply is the only write to your project.</p>
+<figure><img src="img/02-architecture-overview.svg" alt="Architecture overview: host with original project, policy filter, workspace, baseline, change set, review, apply and gateway; the fenced sandbox with Claude Code and the relay; the internet with allowed domains."><figcaption>Follow the numbers. The thick magenta arrow is the only path that writes to your project.</figcaption></figure>
+<div class="detail">
+<div><h3>Two trust zones</h3><ul>
+<li><b>Host (trusted):</b> you, the ProjectFence process, your original project, its private data (baseline, fingerprints, session records, backups) and the audit log.</li>
+<li><b>Sandbox (untrusted):</b> Claude Code and every process it starts. Anything that comes back from it is treated as input from an attacker.</li>
+</ul>
+<h3>What crosses the line, and what controls it</h3><ul>
+<li>Original → workspace: allowed files only (policy and copier).</li>
+<li>Host → sandbox: workspace, login folder, a few environment variables, the terminal (Podman mounts and environment).</li>
+<li>Sandbox → internet: connections, through the gateway allowlist.</li>
+<li>Workspace → host: changed files, read as untrusted by the change set builder.</li>
+<li>Change set → original: one approved patch, after the apply checks, a backup and a journal.</li>
+</ul></div>
+<div><h3>The eight steps</h3><ul>
+<li><b>1 Policy filter:</b> hardened git lists the files; <code>.env</code>, <code>*.pem</code>, <code>*.key</code>, <code>secrets/</code> and the policy file are removed.</li>
+<li><b>2 Copy:</b> allowed files go into a new workspace with its own fresh <code>.git</code>.</li>
+<li><b>3 Baseline:</b> a private git baseline and SHA-256 fingerprints record exactly what was copied.</li>
+<li><b>4 Run:</b> Claude Code starts in rootless Podman with <code>--network=none</code>.</li>
+<li><b>5 Network:</b> the relay passes traffic to the gateway, which checks each host name.</li>
+<li><b>6 Change set:</b> the workspace is compared with the baseline.</li>
+<li><b>7 Review:</b> you read the summary and the diff.</li>
+<li><b>8 Apply:</b> checks, a dry run, your yes, a backup, then the write.</li>
+</ul></div>
+</div>
+<p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 2 (trust boundaries)</a>.</p>
+</section>
+
+<section id="components">
+<h2><small>Picture 3</small>The parts of the program</h2>
+<p class="short"><b>In short:</b> twelve components in three layers. Each layer uses only the layer below it, so the security-critical parts stay small and easy to review.</p>
+<figure><img src="img/03-components.svg" alt="Component layers: cli on top; ten feature components in the middle; audit and system at the bottom."><figcaption>Magenta border = security-sensitive code.</figcaption></figure>
+<div class="detail">
+<div><h3>Top and bottom</h3><ul>
+<li><b>cli:</b> parses commands, prints all output, asks for confirmation, and maps errors to exit codes. It is the only part that writes to the terminal. The others return data or raise <code>ProjectFenceError</code>.</li>
+<li><b>audit:</b> writes session events as JSONL, with secret values stripped.</li>
+<li><b>system:</b> the safe program runner (argument lists, timeouts, no shell), hardened git, path containment, atomic private files, escaping of untrusted text, XDG paths, signals and the resource tracker. It imports nothing else from the project.</li>
+</ul></div>
+<div><h3>The feature parts</h3><ul>
+<li><b>policy:</b> loads <code>.projectfence.yaml</code> and matches paths.</li>
+<li><b>project:</b> inspects the repository and raises warnings (submodules, LFS, outside links).</li>
+<li><b>workspace:</b> copies files, records fingerprints, builds the baseline.</li>
+<li><b>sessions:</b> session records, states, the per-project lock, crash recovery.</li>
+<li><b>sandbox:</b> the Podman runtime. <b>gateway:</b> the allowlist proxy and relay. <b>auth:</b> login and the API key.</li>
+<li><b>changes:</b> builds the change set. <b>apply:</b> checks, backup, journal, restore. <b>envcheck:</b> checks prerequisites and changes nothing.</li>
+</ul></div>
+</div>
+<p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 3</a>.</p>
+</section>
+
+<section id="sandbox">
+<h2><small>Picture 4</small>Inside the sandbox</h2>
+<p class="short"><b>In short:</b> Claude Code sits inside five walls. Each wall is a separate Podman setting, so one mistake does not open everything. Only a short, fixed list of things is mounted in.</p>
+<figure><img src="img/04-inside-the-sandbox.svg" alt="Nested walls around Claude Code: rootless Podman, capabilities dropped, read-only root, no network, resource limits; with lists of what goes in and what never does."></figure>
+<div class="detail">
+<div><h3>The walls, outside in</h3><ul>
+<li><b>Rootless Podman</b> with <code>--userns=keep-id</code>: the agent runs as you, never as root, so files it writes belong to you.</li>
+<li><b><code>--cap-drop=ALL</code></b> and <b><code>no-new-privileges</code></b>: no special kernel powers, no way to gain them.</li>
+<li><b>Read-only root filesystem</b>, with only <code>/tmp</code> as a tmpfs and <code>HOME=/tmp</code>.</li>
+<li><b><code>--network=none</code></b>: only loopback. No DNS, no route, no LAN.</li>
+<li><b>Limits:</b> 4 GiB memory (no extra swap), 2 CPUs, 1024 processes by default. The policy can change them.</li>
+</ul></div>
+<div><h3>Good to know</h3><ul>
+<li>Claude Code is a pinned binary copied by <code>update</code>, mounted read-only. Auto-update and extra traffic are turned off.</li>
+<li>Each project has its own Claude config folder, so history does not leak between projects.</li>
+<li>The API key enters only with <code>run --api-key-env</code>.</li>
+<li>The image comes from the policy; the default is built by <code>update</code> from Ubuntu 24.04 with git and Python 3.</li>
+<li>Podman is always called from the session folder, never from your project.</li>
+</ul></div>
+</div>
+<p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 5</a>, <a href="../adr/">ADR-0010</a>.</p>
+</section>
+
+<section id="copy">
+<h2><small>Picture 5</small>What goes in, what stays out</h2>
+<p class="short"><b>In short:</b> before the copy, the policy sorts every file. Source code goes in. Secrets, the old git history and gitignored folders stay on the host. File names in the picture are examples.</p>
+<figure><img src="img/05-what-is-copied.svg" alt="The policy filter sorts files into copied (source, tests, config, read-only paths) and stays behind (.env, keys, certificates, secrets, .git history, gitignored folders)."></figure>
+<div class="detail">
+<div><h3>How the list is made</h3><ul>
+<li>Hardened git lists tracked files, plus untracked files that are not ignored.</li>
+<li>The policy removes excluded paths. By default: <code>.env</code>, <code>.env.*</code>, <code>*.pem</code>, <code>*.key</code>, <code>secrets/</code>, plus the policy file itself.</li>
+<li>Gitignored files come in only if the policy's include list names them, and exclude still wins.</li>
+<li>Read-only paths are copied, but mounted read-only in the sandbox.</li>
+</ul></div>
+<div><h3>How the copy is done</h3><ul>
+<li>Links are never followed. A symlink is copied only if it stays inside the project and its target is not excluded.</li>
+<li>A hardlink to an excluded file (such as a second name of <code>.env</code>) is not copied.</li>
+<li>If the project changes during the copy, the copy stops and the session folder is removed.</li>
+<li>The original <code>.git</code> is never copied. The workspace gets a fresh repository with one commit.</li>
+<li>Try it yourself: <code>projectfence check --files</code> shows the list without copying anything.</li>
+</ul></div>
+</div>
+<p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 4.3</a>, <a href="../design/POLICY_SPEC.md">POLICY_SPEC</a>.</p>
+</section>
+
+<section id="network">
+<h2><small>Picture 6</small>Who the agent can talk to</h2>
+<p class="short"><b>In short:</b> the sandbox has no network of its own. Every connection goes through a relay to the gateway on the host, which decides by host name. The Anthropic API and the domains you list get through. Everything else is refused and logged.</p>
+<figure><img src="img/06-network.svg" alt="The agent has no direct route. Through relay and gateway it reaches api.anthropic.com, platform.claude.com and listed domains; LAN addresses, cloud metadata, non-443 ports and unlisted sites are refused."></figure>
+<div class="detail">
+<div><h3>The path</h3><ul>
+<li>The agent's container has <code>--network=none</code>. Direct connections fail: there is no route.</li>
+<li>A small relay container shares only loopback with it. It maps <code>127.0.0.1:18080</code> to the gateway's Unix socket. The agent cannot see or stop the relay.</li>
+<li><code>HTTPS_PROXY</code> points at the relay. The agent starts only after the relay prints <code>relay: ready</code>.</li>
+<li>The gateway runs inside ProjectFence on the host. Its socket sits in a private folder that only the relay can see.</li>
+</ul></div>
+<div><h3>The rules</h3><ul>
+<li>Allowed: <code>api.anthropic.com</code>, <code>platform.claude.com</code> and the policy allowlist.</li>
+<li>Refused: IP addresses, any port except 443, and names that resolve to private, loopback, link-local, CGNAT, multicast or reserved addresses (IPv6 forms too).</li>
+<li>Each name is resolved once, and the proxy connects only to the checked address, so DNS cannot switch it.</li>
+<li>Only <code>CONNECT</code> is accepted. The gateway never decrypts TLS; it sees host names and byte counts only.</li>
+<li>A block does not end the session. Every decision goes to the audit log.</li>
+</ul></div>
+</div>
+<p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 6</a>, ADR-0006 and ADR-0011.</p>
+</section>
+
+<section id="storage">
+<h2><small>Picture 7</small>Where everything lives on disk</h2>
+<p class="short"><b>In short:</b> ProjectFence keeps its data in your home's XDG folders, never inside your project. Only four things are shown to the sandbox: the workspace, the per-project Claude config, the credentials file and the pinned binary.</p>
+<figure><img src="img/07-storage-map.svg" alt="A map of ProjectFence folders with a column saying whether the sandbox can see each one."></figure>
+<div class="scroll"><table>
+<tr><th>What</th><th>Where</th><th>Sandbox sees it?</th></tr>
+<tr><td>Policy file</td><td><code>.projectfence.yaml</code> in the project root</td><td class="no">never</td></tr>
+<tr><td>Workspace</td><td><code>~/.local/share/projectfence/sessions/&lt;id&gt;/workspace/</code></td><td class="ok">read-write</td></tr>
+<tr><td>Baseline, session record, fingerprints, apply backup</td><td>same session folder</td><td class="no">never</td></tr>
+<tr><td>Credentials</td><td><code>…/auth/.credentials.json</code></td><td class="ok">this one file</td></tr>
+<tr><td>Per-project Claude config</td><td><code>…/claude/&lt;project-id&gt;/</code></td><td class="ok">as <code>CLAUDE_CONFIG_DIR</code></td></tr>
+<tr><td>Pinned Claude Code binary</td><td><code>…/claude-bin/&lt;version&gt;</code></td><td class="ok">read-only</td></tr>
+<tr><td>Lock, policy approvals</td><td><code>…/locks/</code>, <code>…/approvals/</code></td><td class="no">never</td></tr>
+<tr><td>Audit and crash logs</td><td><code>~/.local/state/projectfence/</code></td><td class="no">never</td></tr>
+<tr><td>Gateway socket</td><td><code>$XDG_RUNTIME_DIR/projectfence/&lt;id&gt;/gw.sock</code></td><td>relay container only</td></tr>
+</table></div>
+<p class="src"><code>&lt;project-id&gt;</code> is the SHA-256 of the project's real path, so no path text appears in file names. Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 4.1</a>.</p>
+</section>
+
+<section id="changes">
+<h2><small>Picture 8</small>How the agent's work comes back</h2>
+<p class="short"><b>In short:</b> after the session, the workspace is hostile input. ProjectFence reads it without running anything, compares it with the trusted baseline, and turns it into a change set for you to review.</p>
+<figure><img src="img/08-change-set.svg" alt="Change set pipeline: hostile workspace, scan, diff against the trusted baseline, classify, change set."></figure>
+<div class="detail">
+<div><h3>Why so careful</h3><ul>
+<li>The agent could plant git hooks, a <code>.gitattributes</code> with filters, symlinks to your home, or file names with terminal escape codes.</li>
+<li>So the host never runs, sources or imports anything from the workspace, never uses its <code>.git</code> or settings, never follows its links, and escapes its text before printing it.</li>
+</ul></div>
+<div><h3>The steps</h3><ul>
+<li><b>Scan</b> without following links. Skip the agent's <code>.git</code>. Refuse devices, FIFOs and sockets.</li>
+<li><b>Diff</b> against the baseline with git: its own git folder, no system or global config, hooks and external diff off, workspace attributes neutralized, a temporary index outside the workspace.</li>
+<li><b>Classify</b> each change: added, changed, deleted, renamed; mode; binary and size; symlink and target; host-code file; refused path.</li>
+<li><b>Output:</b> a summary, a readable diff and the binary patch apply uses.</li>
+</ul></div>
+</div>
+<p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 7</a>, <a href="../design/SESSION_SPEC.md">SESSION_SPEC</a>.</p>
+</section>
+
+<section id="timeline">
+<h2><small>Picture 9</small>One session, start to finish</h2>
+<p class="short"><b>In short:</b> <code>run</code> takes a lock, copies, starts the gateway and relay, then Claude Code. However it ends, the sandbox, relay, gateway and lock are removed. The workspace stays for your review.</p>
+<figure><img src="img/09-session-timeline.svg" alt="Timeline of a session from lock to apply or discard, with the state bars creating, running, ended and apply."></figure>
+<div class="detail">
+<div><h3>Clean exit, every time</h3><ul>
+<li>Every resource is recorded when it is made. On the way out they are removed in reverse order.</li>
+<li>Ctrl+C inside the session goes to Claude Code. SIGINT, SIGTERM or SIGHUP sent to ProjectFence starts the same teardown, and a second Ctrl+C cannot cut it short.</li>
+<li>If something cannot be removed, you are told what is left (exit 8).</li>
+</ul></div>
+<div><h3>Fail closed</h3><ul>
+<li>If any boundary cannot be set up (copy, gateway, relay, sandbox), the session does not start. There is no weaker fallback.</li>
+<li>A session whose sandbox never started has its workspace removed, since it holds no agent work.</li>
+</ul></div>
+</div>
+<p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 11</a>.</p>
+</section>
+
+<section id="states">
+<h2><small>Picture 10</small>Session states</h2>
+<p class="short"><b>In short:</b> every session is always in one known state. A crash or a kill never leaves things unknown; the next command finds it and cleans up.</p>
+<figure><img src="img/10-session-states.svg" alt="State machine: creating, ready, running, ended, applying, applied; with failed, stale and discarded."></figure>
+<div class="detail">
+<div><h3>Normal path</h3><ul>
+<li><b>creating → ready → running:</b> setup, then Claude Code runs.</li>
+<li><b>ended:</b> the sandbox is gone; the workspace waits for you.</li>
+<li><b>applying → applied:</b> the patch is written and the workspace is removed. Or <b>discarded</b>: you threw the work away.</li>
+</ul></div>
+<div><h3>Side paths</h3><ul>
+<li><b>failed:</b> setup did not work; everything is cleaned.</li>
+<li><b>stale:</b> ProjectFence died while running. Any later command except <code>check</code> removes the leftover sandbox and moves the session to ended.</li>
+<li><b>Interrupted apply:</b> a journal is left. Every command warns, and <code>apply &lt;id&gt; --restore</code> puts the backup back.</li>
+</ul></div>
+</div>
+<p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 4.2</a>, <a href="../design/SESSION_SPEC.md">SESSION_SPEC</a>.</p>
+</section>
+
+<section id="apply">
+<h2><small>Picture 11</small>Seven gates before your project changes</h2>
+<p class="short"><b>In short:</b> <code>apply</code> writes only when every gate says yes. Any no stops it with nothing changed. If the write itself fails, the backup is restored.</p>
+<figure><img src="img/11-apply-gates.svg" alt="Apply gates: path checks, freshness, dry run, your yes, check again, backup and journal, write; with refusal, restore and success outcomes."></figure>
+<div class="detail">
+<div><h3>The gates</h3><ul>
+<li><b>Path checks:</b> no read-only, excluded or policy-file path; every path inside the project; no symlink pointing outside.</li>
+<li><b>Still fresh:</b> each touched file still matches its fingerprint, and each added path is still absent. Other changed files give only a warning.</li>
+<li><b>Dry run:</b> the patch applies cleanly (hardened git).</li>
+<li><b>Your yes:</b> you see the summary and approve.</li>
+<li><b>Check again:</b> freshness and dry run run again, because the project may have changed while the prompt waited.</li>
+</ul></div>
+<div><h3>Writing safely</h3><ul>
+<li><b>Backup:</b> every touched file is copied, and a journal is written.</li>
+<li><b>Write:</b> the patch goes to the working tree only. No commit, no staging: you commit it yourself.</li>
+<li>Success removes the journal, backup and workspace, and logs the outcome.</li>
+<li>A failed write restores the backup. A crash mid-write leaves the journal for <code>apply --restore</code>.</li>
+</ul></div>
+</div>
+<p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 8</a>.</p>
+</section>
+
+<section id="commands">
+<h2>The commands</h2>
+<div class="scroll"><table>
+<tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>init</code></td><td>Creates <code>.projectfence.yaml</code> in the project when you ask.</td></tr>
+<tr><td><code>update</code></td><td>Copies a pinned Claude Code binary and builds the default image.</td></tr>
+<tr><td><code>check [--files]</code></td><td>Checks prerequisites; <code>--files</code> lists what would be copied. Changes nothing.</td></tr>
+<tr><td><code>run [--api-key-env]</code></td><td>Runs one session (pictures 2, 4, 6, 9).</td></tr>
+<tr><td><code>list [--all]</code></td><td>Lists sessions.</td></tr>
+<tr><td><code>review [id] [--stat]</code></td><td>Shows the change set (picture 8).</td></tr>
+<tr><td><code>apply [id] [--restore]</code></td><td>Applies after the gates (picture 11), or restores a backup.</td></tr>
+<tr><td><code>discard [id] [--yes]</code></td><td>Throws the workspace away.</td></tr>
+<tr><td><code>logout [--yes]</code></td><td>Removes every stored login.</td></tr>
+</table></div>
+<p class="src">Full command spec: <a href="../design/CLI_SPEC.md">CLI_SPEC</a>.</p>
+</section>
+</main>
+<footer>Pictures are in <code>docs/visual/img/</code> as SVG files and can be used in the README and guides. This page explains the specs; it does not replace them.</footer>
+</body>
+</html>

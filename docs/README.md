@@ -8,6 +8,7 @@
 | Document | Purpose |
 |---|---|
 | [PRD.md](PRD.md) | Problem, users, goals, non-goals, scope, user flows, success criteria |
+| [visual/index.html](visual/index.html) | The design in eleven pictures, each with a short and a detailed explanation. SVGs in `visual/img/`. Explains the specs; does not replace them |
 | [FEATURES.md](FEATURES.md) | Features with MoSCoW priority, milestone and status |
 | [ROADMAP.md](ROADMAP.md) | Milestones M0–M6, exit criteria, release plan, scope rule |
 | [planning/TASKS.md](planning/TASKS.md) | The ordered backlog. Work comes from here |
