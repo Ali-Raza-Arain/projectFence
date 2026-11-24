@@ -25,7 +25,7 @@ RemoveSandbox = Callable[[str, Mapping[str, str]], None]
 
 
 def remove_sandbox(session_id: str, environ: Mapping[str, str]) -> None:
-    """Remove the session's containers (relay first; missing is fine). Raises
+    """Remove the session's containers (agent first; missing is fine). Raises
     ``ProjectFenceError`` if one is left."""
     sandbox = podman.Sandbox.for_session(
         session_id, records.sessions_folder(environ) / session_id, environ

@@ -1,10 +1,13 @@
 """The Podman runtime (ARCHITECTURE § 5 and § 6, ADR-0010, ADR-0011; T4.1).
 
-Start order (T3.3 decision 8): the agent's container is created and initialized with
-``--network=none``; the relay container joins its network and user namespaces, gets the gateway
-folder (ro) and ``gateway/relay.py`` (ro), and prints ``relay: ready``; only then does the agent
-start, with the terminal attached. Teardown removes the relay first: Podman keeps a container
-whose network another one uses (T3.5).
+Start order (T4.5 decision 7, replacing T3.3 decision 8): the relay container runs first with
+``--network=none``, gets the gateway folder (ro) and ``gateway/relay.py`` (ro), and prints
+``relay: ready``; the agent's container is then created in the relay's network and user
+namespaces, and starts only through ``podman start --attach``, with the terminal attached.
+The agent gets an empty read-only ``/sys`` (T4.5 decision 8), or it would see the host's network
+interfaces. (The old order, agent first and relay joining it, started the agent early:
+``podman run --network=container:<x>`` starts ``<x>``.) Teardown removes the agent first:
+Podman keeps a container whose network another one uses (T3.5).
 
 Rules kept here:
 - Every container is registered with the tracker *before* it is created, and carries the label
@@ -22,7 +25,7 @@ import os
 import re
 import stat
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -30,6 +33,7 @@ from projectfence.errors import Category, ProjectFenceError
 from projectfence.gateway import relay
 from projectfence.policy.loader import Limits
 from projectfence.system.run import Attached, Result, run, run_attached
+from projectfence.system.text import escape_untrusted
 from projectfence.system.tracker import TRACKER, Handle, Tracker
 
 DEFAULT_IMAGE = "localhost/projectfence/default:latest"
@@ -96,6 +100,27 @@ def agent_name(session_id: str) -> str:
 
 def relay_name(session_id: str) -> str:
     return f"{PREFIX}{session_id}{RELAY_SUFFIX}"
+
+
+TAIL_LINES = 10
+
+
+def output_tail(result: Result, lines: int = TAIL_LINES) -> str:
+    """The last lines of a program's output, escaped: they can hold file names (owner decision
+    2026-12-14, T4.5)."""
+    text = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+    return "\n".join(escape_untrusted(line) for line in text.splitlines()[-lines:])
+
+
+class StartFailed(ProjectFenceError):
+    """A podman step failed before the agent started (exit 6). ``tail`` is podman's last lines,
+    already escaped; the CLI shows them before the error."""
+
+    def __init__(self, message: str, tail: str) -> None:
+        super().__init__(
+            message, "run 'projectfence check'; if it keeps happening, report it", Category.SANDBOX
+        )
+        self.tail = tail
 
 
 def _sandbox_error(message: str) -> ProjectFenceError:
@@ -185,6 +210,12 @@ def _read_only_source(workspace: Path, relpath: str) -> Path | None:
     return current
 
 
+# An empty read-only /sys for the agent (T4.5 decision 8, T3.3 fix B): a container in another
+# container's network namespace otherwise sees the host's /sys (interface names, MAC addresses).
+# Podman still mounts the cgroup files at /sys/fs/cgroup, so limits stay readable.
+SYS_COVER = "--tmpfs=/sys:ro,size=0"
+
+
 def _hardening() -> list[str]:
     return [
         f"--user={os.getuid()}:{os.getgid()}",
@@ -215,10 +246,11 @@ def create_args(spec: Spec) -> tuple[list[str], dict[str, str]]:
         "create",
         f"--name={agent_name(spec.session_id)}",
         f"--label={LABEL}={spec.session_id}",
-        "--network=none",
-        "--userns=keep-id",
+        f"--network=container:{relay_name(spec.session_id)}",
+        f"--userns=container:{relay_name(spec.session_id)}",
         *_hardening(),
         "--tmpfs=/tmp",
+        SYS_COVER,
         f"--memory={limits.memory_mib}m",
         f"--memory-swap={limits.memory_mib}m",
         f"--cpus={limits.cpus:g}",
@@ -234,16 +266,17 @@ def create_args(spec: Spec) -> tuple[list[str], dict[str, str]]:
 
 
 def relay_args(spec: Spec) -> list[str]:
-    """``podman run -d`` for the relay container, joined to the agent's namespaces."""
-    agent = agent_name(spec.session_id)
+    """``podman run -d`` for the relay container. It owns the network and user namespaces that
+    the agent joins (T4.5 decision 7): ``podman run --network=container:<x>`` starts ``<x>``, so
+    the agent cannot own them without being started early."""
     gateway_dir = _own(spec.gateway_dir, folder=True)
     return [
         "run",
         "--detach",
         f"--name={relay_name(spec.session_id)}",
         f"--label={LABEL}={spec.session_id}",
-        f"--network=container:{agent}",
-        f"--userns=container:{agent}",
+        "--network=none",
+        "--userns=keep-id",
         *_hardening(),
         *RELAY_LIMITS,
         mount(gateway_dir, GATEWAY, read_only=True),
@@ -314,7 +347,9 @@ def _must(
         cwd=sandbox.cwd,
     )
     if not result.ok:
-        raise _sandbox_error(f"the sandbox could not be started (podman {step} failed)")
+        raise StartFailed(
+            f"the sandbox could not be started (podman {step} failed)", output_tail(result)
+        )
 
 
 def _wait_ready(sandbox: Sandbox, name: str) -> None:
@@ -328,23 +363,32 @@ def _wait_ready(sandbox: Sandbox, name: str) -> None:
         time.sleep(0.1)
 
 
-def start(spec: Spec, environ: Mapping[str, str], *, tracker: Tracker = TRACKER) -> Sandbox:
+def start(
+    spec: Spec,
+    environ: Mapping[str, str],
+    *,
+    tracker: Tracker = TRACKER,
+    before_attach: Callable[[], None] | None = None,
+) -> Sandbox:
     """Start the sandbox with the terminal attached (ARCHITECTURE § 5). The gateway must already
-    listen in ``spec.gateway_dir``. Raises ``ProjectFenceError``; then no agent has started."""
+    listen in ``spec.gateway_dir``. Raises ``ProjectFenceError``; then no agent has started.
+    ``before_attach`` runs once everything is ready, just before the agent starts (the session
+    is marked ``running`` there, T4.5); if it raises, the agent never starts."""
     sandbox = Sandbox(spec.session_id, _own(spec.session_dir, folder=True), environ)
     create, secret = create_args(spec)
     relay_run = relay_args(spec)
     for image in dict.fromkeys((spec.agent_image, DEFAULT_IMAGE)):
         _image_present(sandbox, image)
     agent, relay_container = agent_name(spec.session_id), relay_name(spec.session_id)
-    sandbox.tracked.append(tracker.register(agent, lambda: sandbox.remove(agent)))
-    _must(sandbox, "create", create, secret)
-    _must(sandbox, "init", ["init", agent])
     sandbox.tracked.append(
         tracker.register(relay_container, lambda: sandbox.remove(relay_container))
     )
     _must(sandbox, "run (relay)", relay_run)
     _wait_ready(sandbox, relay_container)
+    sandbox.tracked.append(tracker.register(agent, lambda: sandbox.remove(agent)))
+    _must(sandbox, "create", create, secret)
+    if before_attach is not None:
+        before_attach()
     sandbox.tracked.append(tracker.register(f"{agent} terminal", lambda: _kill(sandbox)))
     sandbox.attached = run_attached(
         ["podman", "start", "--attach", *(["--interactive"] if spec.tty else []), agent],
@@ -362,7 +406,7 @@ def _kill(sandbox: Sandbox) -> None:
 def wait(sandbox: Sandbox) -> int:
     """Return Claude Code's exit code when it exits. The code comes from ``podman wait``, which
     blocks until Podman has recorded the exit. The attached client's own code is not reliable
-    in this start order (T4.1 owner runs 2 and 4: 0 for an OOM-killed agent), and ``inspect``
+    (T4.1 owner runs 2 and 4, old start order: 0 for an OOM-killed agent), and ``inspect``
     right after the attach can still show the container as running (a race). The client's code
     is used only if ``podman wait`` fails."""
     if sandbox.attached is None:
@@ -376,11 +420,11 @@ def wait(sandbox: Sandbox) -> int:
 
 
 def stop(sandbox: Sandbox) -> None:
-    """Remove the relay, then the agent's container, and every process in them. Safe to call
+    """Remove the agent's container, then the relay, and every process in them. Safe to call
     twice (NFR-REL-001). Raises ``ProjectFenceError`` (exit 8) if a container is left."""
     _kill(sandbox)
-    sandbox.remove(relay_name(sandbox.session_id))
     sandbox.remove(agent_name(sandbox.session_id))
+    sandbox.remove(relay_name(sandbox.session_id))
     for handle in sandbox.tracked:
         handle.release()
     sandbox.tracked.clear()
