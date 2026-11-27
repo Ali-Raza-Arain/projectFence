@@ -216,18 +216,20 @@ The runtime sits behind this interface, so another backend could be added later:
   0700 folder under `$XDG_RUNTIME_DIR` (§ 4.1). If the path does not fit in 108 bytes, the session
   does not start.
 - **A relay container bridges the pod to the socket** (T3.3, ADR-0011):
-  - the agent's container owns the network namespace (`--network=none`). It is created and
-    initialized (`podman create`, `podman init`) but not started;
-  - the relay container joins it (`--network=container:<agent>`, `--userns=container:<agent>`),
-    so the two share only `lo`. No pod: a container that joins another's network namespace gets
-    the host's `/sys`, with its interface names and MAC addresses (T3.3 spike). Only the trusted
-    relay is in that position;
+  - the relay container owns the network namespace (`--network=none`, `--userns=keep-id`). It
+    starts first;
+  - the agent's container is created in the relay's namespaces (`--network=container:<relay>`,
+    `--userns=container:<relay>`), so the two share only `lo`. It is not started until the
+    attach: `podman run --network=container:<x>` would start `<x>` (T4.5 probe). A container in
+    another's network namespace gets the host's `/sys` (interface names, MAC addresses; T3.3
+    spike), so the agent gets an empty read-only `/sys` (`--tmpfs=/sys:ro,size=0`); the cgroup
+    files stay at `/sys/fs/cgroup` (T4.5 decisions 7 and 8);
   - the relay container runs ProjectFence's own default image (it has Python), never
     `sandbox.image`, so the relay works in any image the user picks. It is hardened like the
     sandbox (§ 5) and has its own process namespace: the agent cannot see or stop it;
   - only the relay container gets the socket's folder (ro) and the relay script
     (`gateway/relay.py`, ro). It maps `127.0.0.1:18080` to the socket and prints
-    `relay: ready`; the agent's container is started only after that line;
+    `relay: ready`; the agent's container is created and started only after that line;
   - `HTTPS_PROXY` and `HTTP_PROXY` in the agent's container point at `http://127.0.0.1:18080`.
 - **It is a forward proxy that decides by host name:**
   - **allowed:** `api.anthropic.com` and `platform.claude.com` (FR-NET-002), plus the policy

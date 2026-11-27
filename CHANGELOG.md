@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `projectfence run [--api-key-env]` (T4.5): finds the project, takes the lock, checks the
+  machine, asks to approve a new or changed policy, copies the project, starts the gateway, the
+  relay and Claude Code with the terminal attached, and at the end prints the changed files, the
+  blocked network attempts, the log and where the workspace is kept. Start time: 5,000 files in
+  about 1 s and 50,000 in about 6 s on the owner's machine. A start failure shows Podman's last
+  lines, escaped.
+
 - Session records, the project lock and recovery (T4.4), used by `run` from T4.5: random
   six-character IDs, `session.json` (0600, atomic; owner = PID and process start time), the
   state rules of SESSION_SPEC § 2, and a `flock` per project (`locks/<project-id>`; a second
@@ -181,9 +188,13 @@ All notable changes to this project are documented here. The format follows
 - Contributor rules (`CONTRIBUTING.md`, `SECURITY.md`) and the pull request template.
 
 ### Changed
+- The relay container now owns the sandbox's network and user namespaces, and Claude Code's
+  container joins them with an empty read-only `/sys` (T4.5; ADR-0011 amended). Before, Podman
+  started Claude Code together with the relay, before the relay was ready and before the
+  terminal was attached (it was still without network).
 - ADR-0011 amended (T3.3): the agent's container no longer gets the gateway socket folder; only
-  the relay container has it. The agent owns its network namespace, so it never sees the host's
-  `/sys/class/net`.
+  the relay container has it. (Its "the agent owns its network namespace" part is replaced by
+  T4.5, above.)
 - The gateway's "could not start" error is exit 6 (SANDBOX), as CLI_SPEC § 2 says; it was exit 5
   (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
 

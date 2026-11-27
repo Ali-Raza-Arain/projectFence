@@ -43,6 +43,15 @@ wiring, and the Claude Code settings needed inside the sandbox, were left to the
   socket); a Podman pod, or the agent joining the relay's network, because a container that
   joins another's network namespace sees the host's `/sys/class/net` (interface names, MAC
   addresses); an empty `/sys` for the agent, which could break tools.
+- **Amended 2026-12-15 (T4.5, owner decisions 7 and 8):** the 2026-12-13 order did not hold.
+  `podman run --network=container:<agent>` starts the agent when it is not running, and
+  "initialized" is not running (owner probe), so Claude Code started with the relay: before
+  `relay: ready` and before the attach (still under `--network=none`, so nothing leaked). Now the
+  relay container runs first and owns `--network=none` (`--userns=keep-id`); the agent is created
+  in the relay's network and user namespaces and starts only through `podman start --attach`.
+  To keep the host's `/sys/class/net` hidden, the agent gets an empty read-only `/sys`
+  (`--tmpfs=/sys:ro,size=0`, T3.3 fix B: cgroup files stay at `/sys/fs/cgroup`, `nproc` works).
+  The cost is that tools reading other parts of `/sys` see nothing there.
 
 **Built-in allowlist:** `api.anthropic.com` (the API) and `platform.claude.com` (login and OAuth
 token refresh). Without the second, an expired token cannot be refreshed (T0.7). The gateway

@@ -515,7 +515,7 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
   - a killed run is recovered by the next command, but not by `check`;
   - a second `run` in the same project is refused while one runs.
 
-### [ ] T4.5 🧪 `run` end to end
+### [x] T4.5 🧪 `run` end to end
 - **Depends:** T3.4, T4.1 – T4.4, T2.9, T2.10
 - **Covers:** FR-SES-001, FR-SES-003, FR-SES-005, FR-SES-008, FR-ENV-005, NFR-SEC-003,
   NFR-USE-002, NFR-PERF-001

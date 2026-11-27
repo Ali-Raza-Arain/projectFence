@@ -158,24 +158,32 @@ so.
 It then asks `Use this policy for <project>? [y/N]`. Declining exits with 0 and starts nothing.
 Without a terminal, it exits with 2.
 
-At start, it prints to stderr:
-- the session ID, the project root, the runtime and the image;
-- counts of excluded files, read-only paths and allowed domains;
-- the Claude Code version (FR-SBX-011);
+At start, it prints to stderr (T4.5):
+- line 1: the session ID, the project root, the runtime and the image;
+- line 2: the Claude Code version (FR-SBX-011), then counts of excluded files, read-only paths and
+  allowed domains (`Anthropic only`, or `Anthropic + <domains>`). "Excluded" counts candidates
+  that the exclude list drops; a gitignored file is never a candidate (POLICY_SPEC § 5), so it is
+  not counted, and it is not copied either;
 - every warning (FR-WS-009, FR-WS-010).
 
-Then it attaches the terminal to Claude Code.
+Then it attaches the terminal to Claude Code. Claude Code's screen covers these lines while it
+runs; they are in the terminal again after it exits.
+
+If the sandbox cannot be started, the error is followed by Podman's last 10 lines, escaped, each
+after `  | ` (exit 6).
 
 At the end, it prints (FR-SES-008, FR-NET-007):
 - the session ID;
-- the number of changed files;
+- the number of changed files (against the trusted baseline);
 - the number of blocked network attempts, and if there were any, one line naming the most-blocked
   hosts: at most 5, most first, each with its count, then `+N more`. Repeats of a host are
   counted, not listed. A request without a host shows as `(bad request)`. Hosts are escaped
   (T3.4). The gateway counts at most 1000 distinct hosts; attempts to further new hosts end the
   line as `(other hosts) (<n>)`, and the total stays exact (M3 review);
+- Claude Code's exit code, on the first line, only when it is not 0;
 - the log path;
-- the next steps: `projectfence review`, `projectfence apply`, `projectfence discard`.
+- the next steps: `projectfence review`, `projectfence apply`, `projectfence discard`. Until
+  those commands exist (M5), the line is `the workspace is kept at <path>` instead.
 
 Exit codes:
 - 0 when Claude Code exits, whatever its own code (which is shown);
@@ -303,8 +311,8 @@ created .projectfence.yaml
 Review the file, then commit it so the rules travel with the project.
 
 $ projectfence run
-session k3f9qa · project ~/code/shop · runtime <chosen by spike>
-excluded 4 files · read-only 2 paths · allowed domains: Anthropic only
+session k3f9qa · project ~/code/shop · runtime podman · image localhost/projectfence/default:latest
+Claude Code 2.1.319 · excluded 4 files · read-only 2 paths · allowed domains: Anthropic only
 warning: the project has uncommitted changes; the copy includes them as they are
 ... Claude Code runs here ...
 session k3f9qa ended · 7 files changed · 1 network attempt blocked

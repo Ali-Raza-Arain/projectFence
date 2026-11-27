@@ -96,9 +96,10 @@ The docs and the README must state these plainly (NFR-SEC-007, NFR-DOC-002).
 9. **The sandbox image is trusted.** ProjectFence runs whatever image `sandbox.image` names. A
    hostile image can do anything the sandbox allows, but cannot cross its boundaries.
 10. **The relay container is ProjectFence's.** It runs ProjectFence's own default image and
-   relay script, never `sandbox.image`. It joins the agent's network namespace and shares only
-   its `lo`. The agent owns that namespace, so its `/sys` shows only its own `lo`, not the host's
-   interfaces (T3.3).
+   relay script, never `sandbox.image`. It owns the network namespace, and the agent joins it;
+   they share only its `lo`. A container that joins another's network namespace would see the
+   host's `/sys` (interface names, MAC addresses; T3.3), so the agent's `/sys` is an empty
+   read-only tmpfs; only the cgroup files appear at `/sys/fs/cgroup` (T4.5).
 
 ## 5. Security rules for contributors
 
