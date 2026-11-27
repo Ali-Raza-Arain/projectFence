@@ -201,7 +201,10 @@ def test_network_is_only_lo(live: tuple[podman.Spec, podman.Sandbox]) -> None:
     _, sandbox = live
     devices = out(sh(sandbox, "tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d ' '")).split()
     assert devices == ["lo"]
-    assert out(sh(sandbox, "ls /sys/class/net")).split() == ["lo"]
+    # The relay owns the namespace; the agent's /sys is an empty read-only cover (T4.5
+    # decision 8), so the host's interfaces and MAC addresses are not visible.
+    assert out(sh(sandbox, "ls -A /sys/class/net 2>/dev/null; true")).split() == []
+    assert not sh(sandbox, "touch /sys/x").ok
 
 
 def test_environment_is_only_the_listed_variables(live: tuple[podman.Spec, podman.Sandbox]) -> None:
@@ -237,6 +240,34 @@ def test_stop_leaves_nothing(tmp_path: Path, elsewhere: Path) -> None:
     podman.stop(sandbox)
     podman.stop(sandbox)
     assert spec.session_id not in podman.find_leftovers(environ, spec.session_dir)
+
+
+def test_agent_starts_only_with_the_attach(tmp_path: Path, elsewhere: Path) -> None:
+    # Covers: FR-SBX-009, FR-NET-001 (part)
+    # T4.5 probe: ``podman run --network=container:<agent>`` started the agent early. Now the
+    # relay owns the namespace: when the relay is ready, the agent is created and not running.
+    spec = build(tmp_path, "exit 3")
+    seen: list[bytes] = []
+
+    def check() -> None:
+        name = podman.agent_name(spec.session_id)
+        state = run(
+            ["podman", "inspect", "--format={{.State.Status}}", name],
+            timeout=30,
+            env=podman.podman_env(os.environ),
+            cwd=spec.session_dir,
+        )
+        seen.append(state.stdout.strip())
+
+    tracker = Tracker()
+    sandbox = podman.start(spec, dict(os.environ), tracker=tracker, before_attach=check)
+    try:
+        code = podman.wait(sandbox)
+    finally:
+        podman.stop(sandbox)
+        assert tracker.teardown() == []
+    assert seen == [b"created"]
+    assert code == 3  # the script ran once, through the attach
 
 
 def test_oom_writes_nothing_outside_the_session_folder(tmp_path: Path, elsewhere: Path) -> None:

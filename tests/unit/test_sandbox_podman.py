@@ -138,13 +138,14 @@ def test_create_args_hardening_network_and_limits(session: Path) -> None:
     # Covers: FR-SBX-003, FR-SBX-004, FR-SBX-005, FR-SBX-006, FR-SBX-014, TH-17 (part), TH-18 (part)
     args, _ = podman.create_args(make_spec(session))
     for flag in (
-        "--network=none",
-        "--userns=keep-id",
+        f"--network=container:projectfence-{SID}-relay",  # the relay owns it (T4.5 decision 7)
+        f"--userns=container:projectfence-{SID}-relay",
         f"--user={os.getuid()}:{os.getgid()}",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--read-only",
         "--tmpfs=/tmp",
+        "--tmpfs=/sys:ro,size=0",  # no host interfaces (T4.5 decision 8)
         "--pull=never",
         "--http-proxy=false",
         "--memory=2048m",
@@ -297,13 +298,14 @@ def test_bad_session_id_is_refused(session: Path) -> None:
 # --- the relay container ---------------------------------------------------------------------
 
 
-def test_relay_joins_the_agent_and_uses_the_default_image(session: Path) -> None:
+def test_relay_owns_the_namespaces_and_uses_the_default_image(session: Path) -> None:
     # Covers: FR-NET-001 (part), FR-SBX-014
     args = podman.relay_args(make_spec(session, image="docker.io/library/busybox:1.36"))
     agent = f"projectfence-{SID}"
+    assert not any(arg.startswith("--network=container") for arg in args)
     for flag in (
-        f"--network=container:{agent}",
-        f"--userns=container:{agent}",
+        "--network=none",
+        "--userns=keep-id",
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--read-only",
@@ -329,19 +331,14 @@ def test_start_order_cwd_and_tracking(session: Path, fake: FakePodman) -> None:
     spec = make_spec(session, api_key=FAKE_KEY, credentials=None)
     environ = {"HOME": "/home/u", "XDG_RUNTIME_DIR": "/run/user/1", "SECRET_TOKEN": "nope"}
     sandbox = podman.start(spec, environ, tracker=fake.tracker)
-    assert fake.subs() == [
-        f"image exists {podman.DEFAULT_IMAGE}",
-        "create",
-        "init",
-        "run",
-        "logs",
-    ]
+    # The agent is never initialized or started before the attach (T4.5 decision 7).
+    assert fake.subs() == [f"image exists {podman.DEFAULT_IMAGE}", "run", "logs", "create"]
     agent, relay = f"projectfence-{SID}", f"projectfence-{SID}-relay"
     by_sub = {call.args[1]: call for call in fake.calls}
-    assert by_sub["create"].pending == [agent]  # registered before it exists
-    assert by_sub["run"].pending == [agent, relay]
+    assert by_sub["run"].pending == [relay]  # registered before it exists
+    assert by_sub["create"].pending == [relay, agent]
     assert fake.attached[0].args == ("podman", "start", "--attach", "--interactive", agent)
-    assert fake.attached[0].pending == [agent, relay, f"{agent} terminal"]
+    assert fake.attached[0].pending == [relay, agent, f"{agent} terminal"]
     for call in [*fake.calls, *fake.attached]:
         assert Path(call.cwd) == session  # never the project, never our own folder
         assert "SECRET_TOKEN" not in call.env
@@ -373,8 +370,8 @@ def test_missing_image_stops_before_anything_exists(
     assert "create" not in fake.subs()
 
 
-@pytest.mark.parametrize("step", ["create", "init", "run"])
-def test_failed_step_fails_closed_and_teardown_removes_relay_first(
+@pytest.mark.parametrize("step", ["run", "create"])
+def test_failed_step_fails_closed_and_teardown_removes_agent_first(
     session: Path, fake: FakePodman, step: str
 ) -> None:
     # Covers: FR-SBX-009, NFR-REL-001 (part)
@@ -387,7 +384,7 @@ def test_failed_step_fails_closed_and_teardown_removes_relay_first(
     assert fake.tracker.teardown() == []
     removed = [call.args[-1] for call in fake.calls]
     agent = f"projectfence-{SID}"
-    assert removed == ([f"{agent}-relay", agent] if step == "run" else [agent])
+    assert removed == ([agent, f"{agent}-relay"] if step == "create" else [f"{agent}-relay"])
 
 
 def test_relay_not_ready_fails_closed(
@@ -402,7 +399,7 @@ def test_relay_not_ready_fails_closed(
     assert fake.attached == []
 
 
-def test_stop_removes_relay_then_agent_and_is_safe_twice(session: Path, fake: FakePodman) -> None:
+def test_stop_removes_agent_then_relay_and_is_safe_twice(session: Path, fake: FakePodman) -> None:
     # Covers: NFR-REL-001
     sandbox = podman.start(make_spec(session), {}, tracker=fake.tracker)
     attached = sandbox.attached
@@ -411,8 +408,8 @@ def test_stop_removes_relay_then_agent_and_is_safe_twice(session: Path, fake: Fa
     podman.stop(sandbox)
     agent = f"projectfence-{SID}"
     assert [call.args[1:] for call in fake.calls] == 2 * [
-        ("rm", "--force", "--time=0", "--ignore", f"{agent}-relay"),
         ("rm", "--force", "--time=0", "--ignore", agent),
+        ("rm", "--force", "--time=0", "--ignore", f"{agent}-relay"),
     ]
     assert isinstance(attached, FakeAttached) and attached.killed == 2
     assert fake.tracker.pending() == []
@@ -475,3 +472,46 @@ def test_wait_failure_falls_back_to_the_attach_code(session: Path, fake: FakePod
     sandbox = podman.start(make_spec(session), {}, tracker=fake.tracker)
     fake.fail = "wait"
     assert podman.wait(sandbox) == 7
+
+
+def test_before_attach_runs_after_the_relay_and_before_the_agent(
+    session: Path, fake: FakePodman
+) -> None:
+    # Covers: FR-SES-004 (helper)
+    seen: list[list[str]] = []
+    podman.start(
+        make_spec(session),
+        {},
+        tracker=fake.tracker,
+        before_attach=lambda: seen.append([*fake.subs(), *("attached" for _ in fake.attached)]),
+    )
+    assert seen == [[f"image exists {podman.DEFAULT_IMAGE}", "run", "logs", "create"]]
+
+
+def test_failing_before_attach_never_starts_the_agent(session: Path, fake: FakePodman) -> None:
+    # Covers: NFR-SEC-003 (part)
+    def boom() -> None:
+        raise OSError("record not written")
+
+    with pytest.raises(OSError):
+        podman.start(make_spec(session), {}, tracker=fake.tracker, before_attach=boom)
+    assert fake.attached == []
+
+
+def test_start_failure_carries_the_escaped_podman_output(
+    session: Path, fake: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: NFR-USE-001 (part)
+    def failing(args: Sequence[str], **kw: Any) -> Result:
+        if args[1] == "create":
+            noise = "".join(f"line {n}\n" for n in range(15))
+            return Result(tuple(args), 125, b"", f"{noise}Error: bad{chr(0x1B)}[2J".encode())
+        return fake.run(args, **kw)
+
+    monkeypatch.setattr(podman, "run", failing)
+    with pytest.raises(podman.StartFailed) as caught:
+        podman.start(make_spec(session), {}, tracker=fake.tracker)
+    lines = caught.value.tail.splitlines()
+    assert len(lines) == podman.TAIL_LINES and lines[-1].startswith("Error: bad")
+    assert chr(0x1B) not in caught.value.tail
+    assert caught.value.exit_code == 6
