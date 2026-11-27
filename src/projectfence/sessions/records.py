@@ -92,6 +92,14 @@ def timestamp(now: datetime | None = None) -> str:
     return moment.isoformat().replace("+00:00", "Z")
 
 
+def parse_timestamp(text: str) -> datetime:
+    """The moment written by ``timestamp``; ``ValueError`` for anything else."""
+    moment = datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    if timestamp(moment) != text:  # strptime also takes "2026-1-2", which would sort wrongly
+        raise ValueError("not a timestamp of a session record")
+    return moment
+
+
 def process_start(pid: int) -> int | None:
     """Field 22 of ``/proc/<pid>/stat`` (start time), or ``None`` if there is no such process.
     The command name (field 2) can hold spaces and ')', so parsing starts after the last ')'."""
@@ -162,6 +170,13 @@ def decode(raw: bytes, session_id: str) -> Record:
         raise BadRecord(session_id)
     if not all(isinstance(value, str) for value in (record.project_root, record.created)):
         raise BadRecord(session_id)
+    changed = record.changed_files
+    if changed is not None and type(changed) is not int:
+        raise BadRecord(session_id)
+    try:
+        parse_timestamp(record.created)
+    except ValueError as exc:
+        raise BadRecord(session_id) from exc
     return record
 
 
