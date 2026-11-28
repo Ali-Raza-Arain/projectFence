@@ -195,11 +195,26 @@ Exit codes:
 ### 3.4 `list [--all]`
 
 Lists the kept sessions of the current project (FR-SES-006). With `--all`, it lists the kept
-sessions of every project, with a project column. A project whose folder is gone is shown as
-`missing`.
+sessions of every project, with a project column. A project whose folder is gone is shown as its
+path followed by `(missing)`.
 
-Columns: `ID`, `STARTED` (local time), `STATE`, `CHANGED` (number of files). The newest session is
-listed first. Exit 0.
+```
+ID      STARTED           STATE  CHANGED  PROJECT
+k3f9qa  2026-12-15 14:03  ended        3  /home/me/app
+p81xzc  2026-12-14 09:20  ended       12  /home/me/old (missing)
+```
+
+- Columns: `ID`, `STARTED` (local time, to the minute), `STATE`, `CHANGED` (number of files), and
+  `PROJECT` with `--all` only. The newest session is listed first.
+- `CHANGED` is `-` when the number is not known: the session has not ended, was cut short, or its
+  files could not be counted.
+- With no session to list, stdout stays empty, and stderr says `no kept sessions for this project`
+  (with `--all`: `no kept sessions`).
+- A session whose record cannot be read is left out; the recovery warning names it
+  (SESSION_SPEC § 2).
+
+Exit codes: 0; 4 outside a git repository (without `--all`); 5 if the sessions folder cannot be
+read.
 
 ### 3.5 `review [id] [--stat]`
 

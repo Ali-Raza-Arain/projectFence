@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `projectfence list [--all]` (T4.6): the kept sessions of this project, or of every project,
+  newest first, with the start time, state and number of changed files. A project whose folder is
+  gone is marked `(missing)`.
 - `projectfence run [--api-key-env]` (T4.5): finds the project, takes the lock, checks the
   machine, asks to approve a new or changed policy, copies the project, starts the gateway, the
   relay and Claude Code with the terminal attached, and at the end prints the changed files, the

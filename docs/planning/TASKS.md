@@ -526,7 +526,7 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
   - every setup failure stops the session;
   - the start time meets NFR-PERF-001.
 
-### [ ] T4.6 `list`
+### [x] T4.6 `list`
 - **Depends:** T4.4 · **Covers:** FR-SES-006
 - **Files:** `src/projectfence/cli/`, tests
 - **Do:** CLI_SPEC § 3.4, including `--all` and missing projects.
