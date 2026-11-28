@@ -1,9 +1,9 @@
 """``projectfence check [--files]`` (CLI_SPEC § 3.2, FR-ENV-001 to 004, FR-ENV-006, FR-POL-006,
-FR-POL-007, T2.10).
+FR-POL-007, T2.10, T4.7).
 
 Checks the machine, then the project's policy, its approval and its effect. It changes nothing
-(FR-ENV-003): it never approves a policy, never creates a folder, and git runs with optional
-locks off. Rows go to stdout (owner decision 2026-12-07):
+(FR-ENV-003): it never approves a policy, never creates a folder and never lets Podman create its
+storage, and git runs with optional locks off. Rows go to stdout (owner decision 2026-12-07):
 
     ok    os        Ubuntu 24.04.5 LTS
     warn  apparmor  snap.code.code: ...
@@ -15,15 +15,13 @@ Exit code: 0 unless a row failed; else 4 project, 5 environment, 3 policy, in th
 import argparse
 import os
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from projectfence.cli.registry import Command
 from projectfence.cli.text import one_line
 from projectfence.envcheck import (
     Check,
-    NotYetChecked,
-    RuntimeChecks,
     Sources,
     Status,
     exit_code,
@@ -33,6 +31,7 @@ from projectfence.errors import Category, ProjectFenceError
 from projectfence.policy import FILE_NAME, PolicyError, approval, load
 from projectfence.project import current_folder, find_root
 from projectfence.project.inspect import Origin, inspect
+from projectfence.sandbox import pin, prerequisites
 from projectfence.workspace.plan import Action, Reason, make_plan
 
 _STATUS_WIDTH = 6
@@ -43,20 +42,33 @@ def _count(paths: Sequence[str]) -> str:
     return f"{len(paths)} file" + ("" if len(paths) == 1 else "s")
 
 
-def project_checks(start: Path, environ: Mapping[str, str], *, files: bool) -> list[Check]:
-    """The project, policy, approval and policy-effect rows."""
+RuntimeChecks = Callable[[Mapping[str, str], str | None], list[Check]]
+
+
+def runtime_checks(environ: Mapping[str, str], image: str | None) -> list[Check]:
+    """The runtime rows, for the policy's ``image`` (``None``: the default image)."""
+    return prerequisites(
+        environ, image=image, binary=pin.current_binary(environ), create_storage=False
+    )
+
+
+def project_checks(
+    start: Path, environ: Mapping[str, str], *, files: bool
+) -> tuple[list[Check], str | None]:
+    """The project, policy, approval and policy-effect rows, and the policy's sandbox image."""
     try:
         root = find_root(start)
     except ProjectFenceError as exc:
-        return [Check(Status.FAIL, "project", exc.message, exc.fix, exc.category)]
+        return [Check(Status.FAIL, "project", exc.message, exc.fix, exc.category)], None
     rows = [Check(Status.OK, "project", str(root))]
     try:
         policy = load(root)
     except PolicyError as exc:
-        return rows + [
+        rows += [
             Check(Status.FAIL, "policy", message, fix, Category.POLICY)
             for message, fix in exc.reports()
         ]
+        return rows, None
     if policy.digest is None:
         rows.append(Check(Status.OK, "policy", f"no {FILE_NAME}: the defaults apply"))
         rows.append(Check(Status.OK, "approval", "not needed for the defaults"))
@@ -76,7 +88,8 @@ def project_checks(start: Path, environ: Mapping[str, str], *, files: bool) -> l
     try:
         plan = make_plan(inspect(root), policy)
     except ProjectFenceError as exc:
-        return [*rows, Check(Status.FAIL, "files", exc.message, exc.fix, exc.category)]
+        rows.append(Check(Status.FAIL, "files", exc.message, exc.fix, exc.category))
+        return rows, policy.image
     excluded = tuple(d.item.path for d in plan.decisions if d.reason is Reason.EXCLUDED)
     read_only = tuple(
         d.item.path
@@ -89,7 +102,7 @@ def project_checks(start: Path, environ: Mapping[str, str], *, files: bool) -> l
     rows.append(Check(Status.OK, "exclude", _count(excluded), paths=excluded))
     rows.append(Check(Status.OK, "read_only", _count(read_only), paths=read_only if files else ()))
     rows.append(Check(Status.OK, "include", _count(included), paths=included if files else ()))
-    return rows
+    return rows, policy.image
 
 
 def render(rows: Sequence[Check]) -> str:
@@ -113,9 +126,8 @@ def check(
     runtime: RuntimeChecks | None = None,
 ) -> tuple[str, int]:
     """Run every check; return the text for stdout and the exit code."""
-    rows = machine_checks(environ, sources)
-    rows += (runtime or NotYetChecked()).checks()
-    rows += project_checks(start, environ, files=files)
+    project, image = project_checks(start, environ, files=files)
+    rows = machine_checks(environ, sources) + (runtime or runtime_checks)(environ, image) + project
     return render(rows), exit_code(rows)
 
 
