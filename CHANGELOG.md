@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `projectfence check` now reports the sandbox runtime (T4.7): Podman (4.9 or newer), subordinate
+  IDs, cgroup delegation, the sandbox image and the pinned Claude Code, each with a fix. It never
+  lets Podman create its storage. `run` refuses a Podman older than 4.9 as well.
 - `projectfence list [--all]` (T4.6): the kept sessions of this project, or of every project,
   newest first, with the start time, state and number of changed files. A project whose folder is
   gone is marked `(missing)`.

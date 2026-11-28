@@ -22,7 +22,9 @@ Sources: [requirements](../requirements/), [security model](../security/SECURITY
 | **Escape** | `tests/escape/` | The chosen runtime | The escape suite (FR-VER-003): each attack from security model § 3 against the real sandbox | Locally; before every release; users can run it (FR-VER-002) |
 
 - Sandbox and escape tests are marked `sandbox` and `escape`. They are skipped unless
-  `PROJECTFENCE_SANDBOX_TESTS=1` is set and the runtime check passes.
+  `PROJECTFENCE_SANDBOX_TESTS=1` is set and the runtime check passes: Podman, subordinate IDs and
+  cgroup delegation. The image and the pinned binary are not required, because the `update` test
+  makes them (owner decision 2026-12-19). The skip reason names what is missing.
 - **None of the layers needs root** (NFR-SEC-001).
 
 ## 3. Approach by kind of work

@@ -532,7 +532,7 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
 - **Do:** CLI_SPEC § 3.4, including `--all` and missing projects.
 - **Acceptance:** golden output.
 
-### [ ] T4.7 Runtime checks in `check`
+### [x] T4.7 Runtime checks in `check`
 - **Depends:** T4.1, T2.10 · **Covers:** FR-ENV-001 – 004 (runtime part), FR-ENV-006
 - **Files:** `src/projectfence/envcheck/`, tests
 - **Do:**

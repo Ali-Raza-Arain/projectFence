@@ -128,7 +128,14 @@ indented 8. Every detail, fix and path is escaped.
 
 Rules settled in T2.10 (owner decisions 2026-12-07):
 - git older than 2.43 (the tested version) fails; 2.43 or newer is `ok`.
-- Until the runtime checks exist (M4), one row says `warn runtime not checked yet`.
+- The runtime rows (T4.7, owner decisions 2026-12-19) are `podman`, `user ids` (subordinate ID
+  ranges), `cgroups`, `image` (the policy's, or the default one) and `claude` (the pinned binary).
+  - Podman older than 4.9 (the tested version) fails; 4.9 or newer is `ok`. The same holds for
+    `run`.
+  - Without a usable Podman, there is no `image` row.
+  - Podman may create its storage when it is first asked about an image. If its default storage
+    folder does not exist, `check` does not ask, and says `warn image not checked: Podman has not
+    been used yet`. `run` always asks.
 - A valid policy that is not approved is a `warn`, not a failure: `run` asks.
 - Outside a git repository, the machine rows still run; the project row fails and the policy
   rows are skipped.

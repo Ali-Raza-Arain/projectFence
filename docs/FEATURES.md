@@ -23,7 +23,7 @@ tracked in the roadmap and the task list.
 
 | ID | Feature | Milestone | Status | Requirements | Acceptance summary |
 |---|---|---|---|---|---|
-| F-01 | Environment check | M2, M4 | Partial (generic checks and `check`, T2.10; runtime checks in M4) | FR-ENV-001 – 006 | Reports every runtime prerequisite with a fix. Changes nothing. The same checks gate session start |
+| F-01 | Environment check | M2, M4 | In progress (generic checks T2.10, session gate T4.5, runtime checks T4.7; M4 review pending) | FR-ENV-001 – 006 | Reports every runtime prerequisite with a fix. Changes nothing. The same checks gate session start |
 | F-02 | Policy file with safe defaults, and a policy check | M2 | Done (`init` T2.4, `check` T2.10) | FR-POL-001 – 007 | Creates a policy with default secret exclusions and only the Anthropic API allowed. Never overwrites. Invalid policies are explained. Can be checked without a session |
 | F-03 | Path rules and policy approval | M2 | Partial (patterns T2.2, policy approval T2.9) | FR-POL-008 – 011 | Exclude beats read-only. Every other path is writable. Patterns cannot reach outside the project. The policy file is never copied or patched. A new or changed policy is used only after the user approves it |
 | F-04 | Safe copy and baseline | M2 | Partial (project root, file lists, copy plan, copier, fingerprints, baseline and agent repository, T2.4 – T2.8) | FR-WS-001 – 008, FR-WS-011 | Tracked and non-ignored files are copied into the XDG data folder. No excluded files, no `.git`, no links outside. One baseline commit. Fingerprints recorded |
