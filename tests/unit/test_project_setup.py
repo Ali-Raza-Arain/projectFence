@@ -5,6 +5,8 @@ from importlib.metadata import requires
 
 import pytest
 
+from projectfence.envcheck import Check, Status
+from support import markers
 from support.markers import RUNTIME_MARKERS, sandbox_tests_enabled
 
 
@@ -49,7 +51,11 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "escape: needs the runtime")
 
 def pytest_collection_modifyitems(config, items):
-    apply_runtime_gate(items, os.environ)
+    def problem(environ):
+        found = os.environ["FAKE_RUNTIME_PROBLEM"]  # a KeyError if asked without the opt-in
+        return found or None
+
+    apply_runtime_gate(items, os.environ, problem)
 """
 
 _INNER_TESTS = """
@@ -88,7 +94,30 @@ def test_gate_runs_marked_tests_when_opted_in(
 ) -> None:
     # Covers: NFR-MNT-002
     monkeypatch.setenv("PROJECTFENCE_SANDBOX_TESTS", "1")
+    monkeypatch.setenv("FAKE_RUNTIME_PROBLEM", "")
     pytester.makeconftest(_INNER_CONFTEST)
     pytester.makepyfile(_INNER_TESTS)
     result = pytester.runpytest()
     result.assert_outcomes(passed=6)
+
+
+def test_gate_skips_marked_tests_when_the_runtime_check_fails(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: NFR-MNT-002
+    monkeypatch.setenv("PROJECTFENCE_SANDBOX_TESTS", "1")
+    monkeypatch.setenv("FAKE_RUNTIME_PROBLEM", "podman: not found")
+    pytester.makeconftest(_INNER_CONFTEST)
+    pytester.makepyfile(_INNER_TESTS)
+    result = pytester.runpytest("-rs")
+    result.assert_outcomes(passed=4, skipped=2)
+    result.stdout.fnmatch_lines(["*the runtime check failed: podman: not found*"])
+
+
+def test_runtime_problem_names_only_the_failed_checks(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Covers: NFR-MNT-002
+    rows = [Check(Status.OK, "podman", "4.9.3"), Check(Status.FAIL, "cgroups", "not delegated")]
+    monkeypatch.setattr(markers, "host_checks", lambda environ: rows)
+    assert markers.runtime_problem({}) == "cgroups: not delegated"
+    monkeypatch.setattr(markers, "host_checks", lambda environ: rows[:1])
+    assert markers.runtime_problem({}) is None

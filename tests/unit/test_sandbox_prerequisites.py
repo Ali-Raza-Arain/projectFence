@@ -13,12 +13,12 @@ from projectfence.system.run import Result
 UID = 4242
 
 
-def fake_podman(present: bool = True, image: bool = True):  # type: ignore[no-untyped-def]
+def fake_podman(present: bool = True, image: bool = True, version: str = "4.9.3"):  # type: ignore[no-untyped-def]
     def podman(environ: Mapping[str, str], args: Sequence[str]) -> Result:
         if not present:
             raise ProjectFenceError("podman was not found", "install it", Category.ENVIRONMENT)
         if args[0] == "--version":
-            return Result(tuple(args), 0, b"podman version 4.9.3\n", b"")
+            return Result(tuple(args), 0, f"podman version {version}\n".encode(), b"")
         return Result(tuple(args), 0 if image else 1, b"", b"")
 
     return podman
@@ -76,10 +76,10 @@ def test_each_missing_item_fails_with_a_fix(tmp_path: Path, binary: Path) -> Non
     rows = prerequisites({}, image=None, binary=None, sources=src)
     assert statuses(rows) == {
         "podman": Status.OK,
-        "subordinate IDs": Status.FAIL,
-        "cgroup limits": Status.FAIL,
-        "sandbox image": Status.FAIL,
-        "Claude Code binary": Status.FAIL,
+        "user ids": Status.FAIL,
+        "cgroups": Status.FAIL,
+        "image": Status.FAIL,
+        "claude": Status.FAIL,
     }
     assert all(row.fix for row in rows if row.status is Status.FAIL)
     assert "memory, pids" in rows[2].detail
@@ -90,7 +90,7 @@ def test_no_podman_skips_the_image_row(tmp_path: Path, binary: Path) -> None:
     src = sources(tmp_path, podman=fake_podman(present=False))
     rows = prerequisites({}, image="docker.io/library/busybox:1.36", binary=binary, sources=src)
     assert statuses(rows)["podman"] is Status.FAIL
-    assert "sandbox image" not in statuses(rows)
+    assert "image" not in statuses(rows)
 
 
 def test_binary_must_be_an_executable_file_not_a_link(tmp_path: Path, binary: Path) -> None:
@@ -103,4 +103,33 @@ def test_binary_must_be_an_executable_file_not_a_link(tmp_path: Path, binary: Pa
         folder = tmp_path / f"src{index}"
         folder.mkdir()
         rows = prerequisites({}, image=None, binary=path, sources=sources(folder))
-        assert statuses(rows)["Claude Code binary"] is Status.FAIL
+        assert statuses(rows)["claude"] is Status.FAIL
+
+
+@pytest.mark.parametrize(
+    ("version", "status"),
+    [
+        ("4.8.9", Status.FAIL),
+        ("3.10.0", Status.FAIL),
+        ("odd", Status.FAIL),
+        ("4.9.0", Status.OK),
+        ("4.10.1", Status.OK),
+        ("5.0.0-dev", Status.OK),
+    ],
+)
+def test_podman_older_than_the_tested_version_fails(
+    tmp_path: Path, binary: Path, version: str, status: Status
+) -> None:
+    # Covers: FR-ENV-001 (part), FR-ENV-002 (part)
+    src = sources(tmp_path, podman=fake_podman(version=version))
+    rows = prerequisites({}, image=None, binary=binary, sources=src)
+    assert rows[0].status is status
+    assert ("image" in statuses(rows)) is (status is Status.OK)
+
+
+def test_run_always_asks_for_the_image(tmp_path: Path, binary: Path) -> None:
+    # Covers: FR-ENV-005 (part). No storage folder here, and the default must still ask.
+    src = sources(tmp_path, podman=fake_podman(image=False))
+    environ = {"XDG_DATA_HOME": str(tmp_path / "data")}
+    rows = prerequisites(environ, image=None, binary=binary, sources=src)
+    assert statuses(rows)["image"] is Status.FAIL

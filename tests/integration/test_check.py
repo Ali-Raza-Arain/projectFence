@@ -2,7 +2,7 @@
 
 import io
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -12,7 +12,10 @@ from projectfence.cli.approval import approve
 from projectfence.envcheck import Check, Sources, Status
 from projectfence.errors import Category, ProjectFenceError
 from projectfence.policy import FILE_NAME, load
+from projectfence.sandbox import prerequisites
+from projectfence.sandbox.prerequisites import Sources as RuntimeSources
 from projectfence.system.git import git
+from projectfence.system.run import Result
 
 RLO = chr(0x202E)
 
@@ -28,7 +31,8 @@ class _Runtime:
     def __init__(self, rows: list[Check] | None = None) -> None:
         self.rows = rows or []
 
-    def checks(self) -> list[Check]:
+    def __call__(self, environ: Mapping[str, str], image: str | None) -> list[Check]:
+        self.image = image
         return self.rows
 
 
@@ -167,11 +171,91 @@ def test_runtime_rows_are_shown_and_counted(repo: Path, environ: dict[str, str])
     assert "fail  podman    not found\n      fix: install podman\n" in out
 
 
-def test_until_m4_the_runtime_says_it_was_not_checked(repo: Path, environ: dict[str, str]) -> None:
-    # Covers: FR-ENV-001 (part)
-    out, code = check_command.check(repo, environ, sources=GOOD)
-    assert code == 0
-    assert "warn  runtime   not checked yet (arrives in M4)\n" in out
+GOLDEN_RUNTIME = {
+    "ready": (
+        0,
+        "ok    podman    4.9.3\n"
+        "ok    user ids  subordinate ID ranges present\n"
+        "ok    cgroups   cpu, memory and pids delegated\n"
+        "ok    image     example.org/team/agent:1\n"
+        "ok    claude    Claude Code 2.1.319\n",
+    ),
+    "nothing": (
+        5,
+        "fail  podman    not found\n"
+        "      fix: install podman: sudo apt install podman\n"
+        "fail  user ids  no subordinate ID range of at least 65536 in /etc/subuid and /etc/subgid\n"
+        "      fix: sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $USER\n"
+        "fail  cgroups   not delegated: cpu, memory, pids\n"
+        "      fix: run 'sudo systemctl edit user@.service', add the lines [Service] and "
+        "Delegate=cpu memory pids, then restart the machine\n"
+        "fail  claude    Claude Code is not pinned yet\n"
+        "      fix: run 'projectfence update'\n",
+    ),
+    "no-image": (
+        5,
+        "fail  image     missing: example.org/team/agent:1\n"
+        "      fix: pull or build that image yourself, or remove sandbox.image from the policy\n",
+    ),
+    "unused-podman": (
+        0,
+        "warn  image     not checked: Podman has not been used yet\n"
+        "      fix: run 'projectfence update'\n",
+    ),
+}
+
+
+@pytest.mark.parametrize("state", list(GOLDEN_RUNTIME))
+def test_runtime_rows(tmp_path: Path, repo: Path, environ: dict[str, str], state: str) -> None:
+    # Covers: FR-ENV-001, FR-ENV-002, FR-ENV-003
+    (repo / FILE_NAME).write_text("version: 1\nsandbox:\n  image: example.org/team/agent:1\n")
+    calls: list[tuple[str, ...]] = []
+
+    def podman(env: Mapping[str, str], args: Sequence[str]) -> Result:
+        calls.append(tuple(args))
+        if state == "nothing":
+            raise ProjectFenceError("no", "fix", Category.ENVIRONMENT)
+        failed = args[0] != "--version" and state == "no-image"
+        return Result(tuple(args), int(failed), b"podman version 4.9.3\n", b"")
+
+    binary = None
+    if state != "nothing":
+        binary = tmp_path / "2.1.319"
+        binary.write_bytes(b"fake")
+        binary.chmod(0o755)
+        (tmp_path / "ids").write_text("u:100000:65536\n")
+        cgroup = tmp_path / "cg/user.slice/user-7.slice/user@7.service"
+        cgroup.mkdir(parents=True)
+        (cgroup / "cgroup.controllers").write_text("cpu memory pids\n")
+    if state != "unused-podman":
+        (Path(environ["XDG_DATA_HOME"]) / "containers" / "storage").mkdir(parents=True)
+    ids = tmp_path / "ids"
+    fakes = RuntimeSources(podman, ids, ids, tmp_path / "cg", uid=7, user="u")
+
+    def runtime(env: Mapping[str, str], image: str | None) -> list[Check]:
+        return prerequisites(env, image=image, binary=binary, create_storage=False, sources=fakes)
+
+    out, code = check_command.check(repo, environ, sources=GOOD, runtime=runtime)
+    expected_code, golden = GOLDEN_RUNTIME[state]
+    assert code == expected_code
+    assert golden in out
+    asked = ("image", "exists", "example.org/team/agent:1") in calls
+    assert asked is (state in ("ready", "no-image"))
+
+
+def test_the_runtime_rows_never_let_podman_create_storage(
+    environ: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-ENV-003
+    seen: dict[str, object] = {}
+
+    def fake(env: Mapping[str, str], **kwargs: object) -> list[Check]:
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(check_command, "prerequisites", fake)
+    check_command.runtime_checks(environ, "example.org/a:1")
+    assert seen == {"image": "example.org/a:1", "binary": None, "create_storage": False}
 
 
 def test_outside_a_repository_is_exit_4_before_5(tmp_path: Path, environ: dict[str, str]) -> None:
@@ -301,8 +385,14 @@ def test_the_check_command_is_wired(
     # Covers: FR-ENV-001, FR-POL-006 (helper)
     for name, value in environ.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setattr(
+        check_command,
+        "prerequisites",
+        lambda env, **kwargs: [Check(Status.OK, "podman", "fake")],
+    )
     monkeypatch.chdir(repo)
     code = main(["check", "--files"])
     out, _ = capsys.readouterr()
+    assert "ok    podman    fake\n" in out
     assert code in (0, 5)
     assert "ok    project   " in out

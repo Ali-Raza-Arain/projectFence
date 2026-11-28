@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from projectfence.cli import main
+from projectfence.cli import check_command, main
 from projectfence.errors import Category, ProjectFenceError
 from projectfence.sessions import lock, records, recovery
 from projectfence.sessions.records import BadRecord, Owner, Record, State
@@ -320,6 +320,7 @@ def test_next_command_recovers_but_check_does_not(
     monkeypatch.setattr(recovery, "remove_sandbox", removals)
     record = make_session(environ, State.RUNNING, dead_owner())
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(check_command, "prerequisites", lambda env, **kwargs: [])
     main(["check"])
     assert records.read(environ, record.id).state is State.RUNNING and removals.calls == []
     capsys.readouterr()
