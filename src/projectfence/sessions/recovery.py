@@ -3,9 +3,14 @@
 For each kept session:
 - ``running`` with a dead owner is ``stale``: its sandbox is removed, and it becomes ``ended``.
   The workspace is always kept (N1).
-- ``failed``: the record and its folder are removed (no agent work exists).
+- ``failed`` with a dead owner: its containers are removed, because the kill may have come during
+  the teardown, then its folder (no agent work exists; owner decision 2026-12-19). With a live
+  owner, that process is still cleaning up: it is left alone.
 - ``creating`` or ``ready`` with a dead owner is treated as ``failed`` (owner decision
-  2026-12-14): its containers are removed (Podman only for ``ready``), then its folder.
+  2026-12-14): its containers are removed (Podman only for ``ready`` and ``failed``), then its
+  folder.
+- The gateway's socket folder of a killed session is removed with its sandbox (owner decision
+  2026-12-19).
 - A record that cannot be read is reported and left as is.
 
 Podman is used only for those sessions, never on every command (owner decision 2026-12-14).
@@ -16,6 +21,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from projectfence.errors import ProjectFenceError
+from projectfence.gateway.server import remove_leftover
 from projectfence.sandbox import podman
 from projectfence.sessions import records
 from projectfence.sessions.records import BadRecord, Record, State
@@ -46,8 +52,9 @@ def _alive(record: Record) -> bool:
 
 
 def _clean_setup(environ: Mapping[str, str], record: Record, remove: RemoveSandbox) -> None:
-    if record.state is State.READY:
+    if record.state in (State.READY, State.FAILED):
         remove(record.id, environ)
+    remove_leftover(environ, record.id)
     remove_session_folder(environ, record.id)
 
 
@@ -61,20 +68,20 @@ def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) 
             report.unreadable.append(session_id)
             continue
         try:
-            if record.state is State.FAILED:
-                remove_session_folder(environ, session_id)
-                report.cleaned.append(session_id)
-            elif record.state in (State.CREATING, State.READY) and not _alive(record):
+            setup = record.state in (State.CREATING, State.READY, State.FAILED)
+            if setup and not _alive(record):
                 _clean_setup(environ, record, remove)
                 report.cleaned.append(session_id)
             elif record.state is State.RUNNING and not _alive(record):
                 record = record.moved_to(State.STALE)
                 records.write(environ, record)
                 remove(session_id, environ)
+                remove_leftover(environ, session_id)
                 records.write(environ, record.moved_to(State.ENDED))
                 report.recovered.append(session_id)
             elif record.state is State.STALE:  # an earlier removal failed: try again
                 remove(session_id, environ)
+                remove_leftover(environ, session_id)
                 records.write(environ, record.moved_to(State.ENDED))
                 report.recovered.append(session_id)
         except (ProjectFenceError, OSError):

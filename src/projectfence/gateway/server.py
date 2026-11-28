@@ -105,6 +105,31 @@ def socket_path(environ: Mapping[str, str], session: str) -> Path:
     return path
 
 
+def remove_leftover(environ: Mapping[str, str], session: str) -> None:
+    """Remove the socket and folder of a session whose ProjectFence was killed (T4.8). Missing is
+    fine. No link is followed, and only a socket is deleted: anything else raises ``OSError``."""
+    if not _SESSION_ID.fullmatch(session):
+        raise ValueError("a session ID is six lowercase letters and digits")
+    runtime = environ.get("XDG_RUNTIME_DIR", "")
+    if not os.path.isabs(runtime):
+        return  # without it no gateway could start
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    with contextlib.suppress(FileNotFoundError):
+        parent = os.open(Path(runtime) / APP, flags)
+        try:
+            folder = os.open(session, flags, dir_fd=parent)
+            try:
+                with contextlib.suppress(FileNotFoundError):
+                    info = os.stat(SOCKET_NAME, dir_fd=folder, follow_symlinks=False)
+                    if stat.S_ISSOCK(info.st_mode):
+                        os.unlink(SOCKET_NAME, dir_fd=folder)
+            finally:
+                os.close(folder)
+            os.rmdir(session, dir_fd=parent)
+        finally:
+            os.close(parent)
+
+
 async def open_tcp(host: str, port: int) -> Streams:
     return await asyncio.open_connection(host, port)
 
