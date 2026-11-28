@@ -50,7 +50,7 @@ def test_help_exits_zero_and_lists_only_implemented_commands(
     assert main(["--help"]) == ExitCode.OK
     help_text = " ".join(capsys.readouterr().out.split())  # argparse wraps long lines
     assert "no commands are implemented yet" not in help_text
-    for implemented in ("init", "check", "run", "logout", "update"):
+    for implemented in ("init", "check", "run", "list", "logout", "update"):
         assert f" {implemented} " in help_text
     for planned in ("review", "apply", "discard"):
         assert f" {planned} " not in help_text
