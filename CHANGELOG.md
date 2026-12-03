@@ -6,7 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- After ProjectFence was killed (SIGKILL), the next command now also removes the session's gateway
+  socket folder under `$XDG_RUNTIME_DIR/projectfence/`, and the containers of a session that was
+  killed while a failed start was being cleaned up (T4.8).
+
 ### Added
+- Sandbox and escape tests on the real runtime (T4.8): host files, the original project, the
+  environment, the audit log, privileges, limits, SIGKILL at each stage, and every way a session
+  ends. `tests/escape/mutation_run.py` shows that they fail when a control is removed.
 - `projectfence check` now reports the sandbox runtime (T4.7): Podman (4.9 or newer), subordinate
   IDs, cgroup delegation, the sandbox image and the pinned Claude Code, each with a fix. It never
   lets Podman create its storage. `run` refuses a Podman older than 4.9 as well.

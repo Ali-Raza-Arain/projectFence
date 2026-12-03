@@ -25,6 +25,8 @@ Sources: [requirements](../requirements/), [security model](../security/SECURITY
   `PROJECTFENCE_SANDBOX_TESTS=1` is set and the runtime check passes: Podman, subordinate IDs and
   cgroup delegation. The image and the pinned binary are not required, because the `update` test
   makes them (owner decision 2026-12-19). The skip reason names what is missing.
+- `tests/escape/mutation_run.py` weakens one control at a time (test-only) and expects the named
+  test to fail (T4.8).
 - **None of the layers needs root** (NFR-SEC-001).
 
 ## 3. Approach by kind of work

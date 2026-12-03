@@ -33,8 +33,12 @@ are handled, which files review highlights, and the audit log format.
 
 **Recovery.** Every command except `check` (which never changes anything, FR-ENV-003) starts by:
 - removing the sandboxes of `stale` sessions;
+- removing the gateway socket folder of a session whose owner is dead (owner decision 2026-12-19,
+  T4.8);
 - moving those sessions to `ended`;
-- removing `failed` sessions, and sessions stuck in `creating` or `ready` whose owner is dead
+- removing `failed` sessions whose owner is dead, with any container their teardown left (owner
+  decision 2026-12-19, T4.8; a live owner is still cleaning up and is left alone), and sessions
+  stuck in `creating` or `ready` whose owner is dead
   (treated as `failed`: no agent has run, so nothing of value is lost; `run` writes `running`
   before it starts the agent; owner decision 2026-12-14, T4.4);
 - warning about any interrupted apply.

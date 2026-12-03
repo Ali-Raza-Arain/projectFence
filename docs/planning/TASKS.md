@@ -543,7 +543,7 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
     run only when they are opted in **and** the runtime check passes (`tests/support/markers.py`).
 - **Acceptance:** golden output for each state, using fakes.
 
-### [ ] T4.8 🧪 Sandbox and escape tests
+### [x] T4.8 🧪 Sandbox and escape tests
 - **Depends:** T4.5
 - **Covers:** TH-01, TH-04, TH-05, TH-17 – TH-21, TH-25, NFR-REL-001, NFR-REL-002, NFR-REL-005,
   NFR-SEC-002
