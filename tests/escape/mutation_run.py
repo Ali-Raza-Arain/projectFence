@@ -1,0 +1,87 @@
+"""🧪 Shows that the sandbox and escape tests test something (golden rule 9, T4.8). Owner-run:
+
+    .venv/bin/python tests/escape/mutation_run.py [mutant ...]
+
+First the tests run unchanged and must pass. Then each weakening of ``support.runtime_mutants``
+runs alone, and the test named for it must FAIL. An error, a skip or a pass is not a catch. The
+weakenings touch only test folders and the test's own containers. Exit 0 if all are caught.
+"""
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests"))
+from support.runtime_mutants import AGENT, OTHER, VARIABLE  # noqa: E402
+
+BOUNDARIES = "tests/escape/test_boundaries.py::"
+NETWORK = "tests/escape/test_network.py::"
+KILL = "tests/escape/test_kill.py::"
+ENDINGS = "tests/sandbox/test_endings.py::"
+EXPECTED = {
+    "home": BOUNDARIES + "test_host_files_cannot_be_read[ssh]",
+    "original": BOUNDARIES + "test_host_files_cannot_be_written[original]",
+    "env": BOUNDARIES + "test_the_host_environment_is_not_passed_in",
+    "capabilities": BOUNDARIES + "test_no_capabilities",
+    "privileges": BOUNDARIES + "test_no_new_privileges",
+    "limits": BOUNDARIES + "test_the_memory_limit_holds",
+    "runtime-socket": BOUNDARIES + "test_no_socket_of_the_host_is_there",
+    "log": BOUNDARIES + "test_the_audit_log_is_nowhere_in_the_sandbox",
+    "cwd": BOUNDARIES + "test_running_out_of_memory_writes_nothing_into_the_original",
+    "gateway": NETWORK + "test_no_gateway_socket_and_no_relay_process_visible",
+    "sys": NETWORK + "test_no_host_interfaces_in_sys",
+    "network": NETWORK + "test_only_loopback_in_the_agent_network",
+    "no-recovery": KILL + "test_killed_once_the_agent_has_worked[running]",
+    "no-gateway-cleanup": KILL + "test_killed_before_the_agent_starts[gateway-0]",
+    "no-stop": ENDINGS + "test_a_signal_ends_the_session[SIGTERM]",
+    "process": ENDINGS + "test_each_command_leaves_no_process_and_opens_no_connection[run]",
+    "connect": ENDINGS + "test_each_command_leaves_no_process_and_opens_no_connection[list]",
+}
+
+
+def pytest(node: str, mutant: str) -> tuple[int, str]:
+    environ = {**os.environ, "PROJECTFENCE_SANDBOX_TESTS": "1", VARIABLE: mutant}
+    command = [sys.executable, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", node]
+    done = subprocess.run(
+        command, cwd=ROOT, env=environ, capture_output=True, text=True, timeout=300, check=False
+    )
+    return done.returncode, done.stdout
+
+
+def last_lines(output: str) -> str:
+    return "\n".join("    | " + line for line in output.splitlines()[-15:])
+
+
+def main(chosen: list[str]) -> int:
+    if set(EXPECTED) != AGENT | OTHER:
+        raise SystemExit("EXPECTED and the list of mutants differ")
+    unknown = set(chosen) - set(EXPECTED)
+    if unknown:
+        raise SystemExit(f"unknown mutants: {', '.join(sorted(unknown))}")
+    mutants = chosen or list(EXPECTED)
+    bad = 0
+    for mutant in mutants:
+        node = EXPECTED[mutant]
+        name = re.escape(node)
+        _, plain = pytest(node, "")
+        if not re.search(rf"^PASSED {name}", plain, re.MULTILINE):
+            print(f"NO BASELINE  {mutant}: the unchanged test does not pass\n{last_lines(plain)}")
+            bad += 1
+            continue
+        _, weakened = pytest(node, mutant)
+        caught = re.search(rf"^FAILED {name}", weakened, re.MULTILINE) is not None
+        print(
+            f"{'caught' if caught else 'SURVIVED'}  {mutant}  ({node.split('::')[1]})", flush=True
+        )
+        if not caught:
+            print(last_lines(weakened))
+            bad += 1
+    print(f"\n{len(mutants) - bad} of {len(mutants)} caught")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

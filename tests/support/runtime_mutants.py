@@ -1,0 +1,126 @@
+"""Test-only weakenings of the real runtime (T4.8). Each removes one control; the sandbox and
+escape tests must then fail (golden rule 9). Never in product code.
+
+``PROJECTFENCE_TEST_MUTANT=<name>`` picks one; ``tests/escape/mutation_run.py`` runs them all.
+"""
+
+import os
+import socket
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from projectfence.sandbox import podman
+from projectfence.sessions import recovery
+
+VARIABLE = "PROJECTFENCE_TEST_MUTANT"
+CANARY_NAME = "PF_TEST_CANARY"
+CANARY = "obviously-fake-canary-0000"
+
+AGENT = frozenset(
+    {
+        "home",
+        "original",
+        "env",
+        "capabilities",
+        "privileges",
+        "limits",
+        "runtime-socket",
+        "log",
+        "gateway",
+        "sys",
+    }
+)
+OTHER = frozenset(
+    {"network", "cwd", "no-stop", "no-recovery", "no-gateway-cleanup", "connect", "process"}
+)
+
+
+@dataclass(frozen=True)
+class Host:
+    """The host folders a weakening may expose: test folders only, never the owner's."""
+
+    base: Path
+    project: Path
+    logs: Path
+
+
+def active() -> str:
+    name = os.environ.get(VARIABLE, "")
+    if name and name not in AGENT | OTHER:
+        raise ValueError(f"unknown {VARIABLE} {name!r}")
+    return name
+
+
+def _without(args: list[str], *prefixes: str) -> list[str]:
+    kept = [arg for arg in args if not arg.startswith(prefixes)]
+    if len(kept) == len(args):
+        raise AssertionError(f"the mutant found nothing to remove: {prefixes}")
+    return kept
+
+
+def _same_path(path: Path, *, read_only: bool) -> str:
+    return podman.mount(path, str(path), read_only=read_only)
+
+
+def _weaken(name: str, args: list[str], spec: podman.Spec, host: Host) -> list[str]:
+    removed = {
+        "capabilities": ("--cap-drop=",),
+        "privileges": ("--security-opt=no-new-privileges",),
+        "limits": ("--memory", "--cpus=", "--pids-limit="),
+        "sys": (podman.SYS_COVER,),
+    }
+    if name in removed:
+        return _without(args, *removed[name])
+    added = {
+        "home": lambda: _same_path(host.base, read_only=True),
+        "original": lambda: _same_path(host.project, read_only=False),
+        "env": lambda: f"--env={CANARY_NAME}={CANARY}",
+        "runtime-socket": lambda: podman.mount(
+            spec.gateway_dir / "gw.sock", "/run/docker.sock", read_only=False
+        ),
+        "log": lambda: _same_path(host.logs, read_only=False),
+        "gateway": lambda: podman.mount(spec.gateway_dir, podman.GATEWAY, read_only=True),
+    }
+    return [args[0], added[name](), *args[1:]]
+
+
+def install(host: Host, set_attr: Callable[[Any, str, Any], None] = setattr) -> None:
+    """Weaken the runtime as the variable says; without it, change nothing."""
+    name = active()
+    if name in AGENT:
+        real_create = podman.create_args
+
+        def create_args(spec: podman.Spec) -> tuple[list[str], dict[str, str]]:
+            args, secret = real_create(spec)
+            return _weaken(name, args, spec, host), secret
+
+        set_attr(podman, "create_args", create_args)
+    elif name == "network":
+        real_relay = podman.relay_args
+        set_attr(podman, "relay_args", lambda spec: _without(real_relay(spec), "--network=none"))
+    elif name == "cwd":
+        real_attached = podman.run_attached
+        set_attr(
+            podman,
+            "run_attached",
+            lambda args, *, env, cwd: real_attached(args, env=env, cwd=host.project),
+        )
+    elif name == "no-stop":
+        set_attr(podman, "stop", lambda sandbox: None)
+        set_attr(podman.Sandbox, "remove", lambda self, container: None)
+    elif name == "no-recovery":
+        set_attr(recovery, "remove_sandbox", lambda session_id, environ: None)
+    elif name == "no-gateway-cleanup":
+        set_attr(recovery, "remove_leftover", lambda environ, session_id: None)
+
+
+def after_command() -> None:
+    """Called in the ProjectFence process once its command has ended."""
+    if active() == "connect":
+        with socket.socket() as probe:
+            probe.connect_ex(("127.0.0.1", 9))
+    elif active() == "process":
+        subprocess.Popen(["sleep", "30"], start_new_session=True)

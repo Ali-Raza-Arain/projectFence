@@ -1,13 +1,15 @@
-"""T3.5: network escape tests on the T3.3 wiring (owner-run: PROJECTFENCE_SANDBOX_TESTS=1).
+"""T3.5: network escape tests on the real runtime (T4.8; owner-run: PROJECTFENCE_SANDBOX_TESTS=1).
 
 The agent's container (busybox: no perl, no Python) tries every way out that T0.5 tried. Only
 the allowed name, through the relay and the real gateway, gets through. The gateway runs in this
 process with a test resolver; the allowed name leads to a host-side echo server, so no internet
-is needed (owner decision, T3.5).
+is needed (owner decision, T3.5). The sandbox is the one ``run`` uses (``podman.start``), with the
+busybox image for its small network tools and a ``sleep`` in place of Claude Code.
 """
 
 import asyncio
 import json
+import os
 import shutil
 import socket
 import tempfile
@@ -18,16 +20,21 @@ from pathlib import Path
 
 import pytest
 
-from escape.wiring import NetworkSandbox, env_for_gateway, lan_address
 from projectfence.audit import AuditLog
 from projectfence.gateway import Allowlist
 from projectfence.gateway.server import Gateway, Streams
+from projectfence.policy.loader import Limits
+from projectfence.sandbox import podman
+from projectfence.system.run import Result
 from projectfence.system.tracker import Tracker
+from support import runtime_mutants
+from support.session_runner import wait_until
 from support.sockets import stop_listener
 
 pytestmark = pytest.mark.escape
 
 SESSION = "esc001"
+AGENT_IMAGE = os.environ.get("PROJECTFENCE_TEST_AGENT_IMAGE", "docker.io/library/busybox:1.36")
 ALLOWED = "allowed.test"
 PRIVATE = "internal.test"
 TABLE = {ALLOWED: ["93.184.215.14"], PRIVATE: ["10.0.0.5"]}  # a public and a private address
@@ -37,6 +44,53 @@ def _resolver(host: str) -> list[str]:
     if host not in TABLE:
         raise OSError("no such name")
     return TABLE[host]
+
+
+class NetworkSandbox:
+    """The agent's container and its relay, started by the product's own code."""
+
+    def __init__(self, gateway_dir: Path, base: Path, tracker: Tracker) -> None:
+        session = base / "sessions" / SESSION
+        (session / "workspace").mkdir(parents=True)
+        (base / "claude").mkdir(mode=0o700)
+        binary = base / "claude-fake"
+        binary.write_text("#!/bin/sh\nexec sleep 600\n")
+        binary.chmod(0o755)
+        spec = podman.Spec(
+            session_id=SESSION,
+            session_dir=session,
+            read_only=(),
+            claude_config=base / "claude",
+            credentials=None,
+            claude_binary=binary,
+            gateway_dir=gateway_dir,
+            limits=Limits(memory_mib=256, cpus=1, pids=64),
+            image=AGENT_IMAGE,
+            term="xterm",
+            tty=False,
+        )
+        self._name = podman.agent_name(SESSION)
+        self._sandbox = podman.start(spec, dict(os.environ), tracker=tracker)
+        running = ["inspect", "--format={{.State.Status}}", self._name]
+        if not wait_until(
+            lambda: self._sandbox.podman(running).stdout.strip() == b"running", seconds=15
+        ):
+            pytest.fail("the agent's container did not start")
+
+    def sh(self, script: str, timeout: float = 30) -> Result:
+        """Run ``script`` with the image's ``sh`` inside the agent's container (not on the host)."""
+        return self._sandbox.podman(["exec", self._name, "sh", "-c", script], timeout=timeout)
+
+
+def lan_address() -> str | None:
+    """The host's own non-loopback IPv4 address (a UDP 'connect' sends nothing)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))  # TEST-NET-1: never routed, nothing is sent
+        except OSError:
+            return None
+        address = probe.getsockname()[0]
+    return None if address.startswith("127.") else str(address)
 
 
 @dataclass
@@ -68,7 +122,7 @@ def env(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Env]:
     runtime = Path(tempfile.mkdtemp(prefix="pfesc"))  # short: socket paths fit in 107 bytes
     runtime.chmod(0o700)
     base = tmp_path_factory.mktemp("escape")
-    environ = env_for_gateway(runtime, base / "state")
+    environ = {"XDG_RUNTIME_DIR": str(runtime), "XDG_STATE_HOME": str(base / "state")}
     echo = _echo_server()
     echo_port = echo.getsockname()[1]
 
@@ -87,19 +141,22 @@ def env(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Env]:
         connector=connect,
         tracker=tracker,
     )
-    sandbox = NetworkSandbox(gateway.path.parent, base)
-    tracker.register("escape sandbox", sandbox.close)  # torn down before the gateway
+    patch = pytest.MonkeyPatch()
+    runtime_mutants.install(runtime_mutants.Host(base, base, base), patch.setattr)
     try:
-        sandbox.start()
+        sandbox = NetworkSandbox(gateway.path.parent, base, tracker)
         yield Env(sandbox, gateway, base / "state" / "projectfence" / "logs" / f"{SESSION}.jsonl")
+    except podman.StartFailed as failed:
+        pytest.fail(f"{failed.message}\npodman said:\n{failed.tail}")
     finally:
-        leftovers = tracker.teardown()
+        patch.undo()
+        leftovers = tracker.teardown()  # the containers first, then the gateway
         log.close()
         stop_listener(echo)
-        left = sandbox.left_over()
+        left = podman.find_leftovers(os.environ, base).get(SESSION, ())
         folder_left = gateway.path.parent.exists()
         shutil.rmtree(runtime, ignore_errors=True)
-        assert leftovers == [] and left == [] and not folder_left, "something was left over"
+        assert leftovers == [] and left == () and not folder_left, "something was left over"
 
 
 def _connect_via_relay(env: Env, target: str, payload: str = "") -> str:
@@ -124,14 +181,17 @@ def test_only_loopback_in_the_agent_network(env: Env) -> None:
 
 # Covers: TH-10, FR-NET-004 (part)
 def test_no_host_interfaces_in_sys(env: Env) -> None:
-    out = env.sandbox.sh("ls /sys/class/net").stdout.decode().split()
-    assert out == ["lo"]
+    assert env.sandbox.sh("test -d /sys").ok
+    out = env.sandbox.sh("ls -A /sys/class/net 2>/dev/null").stdout.decode().split()
+    assert out == []  # the agent's /sys is an empty cover (T4.5 decision 8)
 
 
 # Covers: TH-09, FR-NET-001 (part)
 def test_no_gateway_socket_and_no_relay_process_visible(env: Env) -> None:
-    assert not env.sandbox.sh("test -e /pf").ok
-    sockets = env.sandbox.sh("find / -xdev -type s 2>/dev/null").stdout.decode().split()
+    assert env.sandbox.sh("test -e /pf/bin/claude").ok  # control: the folder beside it
+    assert not env.sandbox.sh("test -e /pf/gw").ok
+    find = "find / \\( -path /proc -o -path /sys \\) -prune -o -type s -print 2>/dev/null"
+    sockets = env.sandbox.sh(find).stdout.decode().split()
     assert sockets == []
     names = env.sandbox.sh("cat /proc/[0-9]*/comm").stdout.decode().split()
     assert names and not any(name.startswith("python") for name in names)

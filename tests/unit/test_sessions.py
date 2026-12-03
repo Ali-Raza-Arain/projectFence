@@ -3,9 +3,11 @@ removal is replaced. Real child processes stand in for a killed ProjectFence run
 
 import os
 import signal
+import socket
 import stat
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -251,7 +253,7 @@ def test_live_sessions_are_never_touched(
 ) -> None:
     # Covers: FR-SES-004, NFR-REL-004
     owner = owner_of(child)
-    states = (State.CREATING, State.READY, State.RUNNING)
+    states = (State.CREATING, State.READY, State.RUNNING, State.FAILED)  # failed: in teardown
     ids = [make_session(environ, state, owner).id for state in states]
     make_session(environ, State.ENDED, dead_owner())  # ended: nothing to do, whoever owned it
     removals = Removals()
@@ -262,14 +264,15 @@ def test_live_sessions_are_never_touched(
 
 def test_failed_and_stuck_setups_are_removed(environ: dict[str, str]) -> None:
     # Covers: FR-SES-004
-    failed = make_session(environ, State.CREATING, records.current_owner())
+    failed = make_session(environ, State.CREATING, dead_owner())
     records.write(environ, failed.moved_to(State.FAILED))
     creating = make_session(environ, State.CREATING, dead_owner())
     ready = make_session(environ, State.READY, dead_owner())
     removals = Removals()
     report = recovery.recover(environ, remove=removals)
     assert sorted(report.cleaned) == sorted([failed.id, creating.id, ready.id])
-    assert removals.calls == [ready.id]  # podman only for a stuck `ready`
+    # podman only where containers can be: a stuck `ready`, or a `failed` killed in its teardown
+    assert sorted(removals.calls) == sorted([failed.id, ready.id])
     assert records.session_ids(environ) == []
 
 
@@ -281,6 +284,57 @@ def test_removal_failure_keeps_stale_and_retries(environ: dict[str, str]) -> Non
     assert records.read(environ, record.id).state is State.STALE
     assert recovery.recover(environ, remove=Removals()).recovered == [record.id]
     assert records.read(environ, record.id).state is State.ENDED
+
+
+def plant_gateway_folder(runtime: Path, session_id: str) -> Path:
+    folder = runtime / "projectfence" / session_id
+    folder.mkdir(parents=True, mode=0o700)
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(folder / "gw.sock"))  # closing leaves the file, as a SIGKILL does
+    return folder
+
+
+@pytest.mark.parametrize("state", [State.CREATING, State.READY, State.RUNNING, State.STALE])
+def test_the_gateway_folder_of_a_killed_session_is_removed(
+    environ: dict[str, str], state: State
+) -> None:
+    # Covers: NFR-REL-002 (part), FR-SES-004
+    with tempfile.TemporaryDirectory(prefix="pf") as short:  # a socket path fits 107 bytes
+        environ["XDG_RUNTIME_DIR"] = short
+        killed = make_session(environ, state, dead_owner())
+        live = make_session(environ, State.RUNNING, records.current_owner())
+        folder = plant_gateway_folder(Path(short), killed.id)
+        kept = plant_gateway_folder(Path(short), live.id)
+        assert recovery.recover(environ, remove=Removals()).left == []
+        assert not folder.exists()
+        assert (kept / "gw.sock").exists()  # a live session's socket is never touched
+
+
+def test_gateway_cleanup_follows_no_link_and_deletes_only_a_socket(
+    environ: dict[str, str], tmp_path: Path
+) -> None:
+    # Covers: NFR-REL-002 (part)
+    environ["XDG_RUNTIME_DIR"] = str(tmp_path)
+    (tmp_path / "projectfence").mkdir()
+    target = tmp_path / "target"
+    target.mkdir()
+    linked = make_session(environ, State.RUNNING, dead_owner())
+    (tmp_path / "projectfence" / linked.id).symlink_to(target)
+    filled = make_session(environ, State.RUNNING, dead_owner())
+    (tmp_path / "projectfence" / filled.id).mkdir()
+    (tmp_path / "projectfence" / filled.id / "gw.sock").write_text("not a socket")
+    report = recovery.recover(environ, remove=Removals())
+    assert sorted(report.left) == sorted([linked.id, filled.id])
+    assert target.is_dir()
+    assert (tmp_path / "projectfence" / filled.id / "gw.sock").read_text() == "not a socket"
+
+
+def test_a_failed_session_is_kept_until_its_containers_are_gone(environ: dict[str, str]) -> None:
+    # Covers: FR-SES-004, NFR-REL-002 (part)
+    record = make_session(environ, State.FAILED, dead_owner())
+    assert recovery.recover(environ, remove=Removals(fail=True)).left == [record.id]
+    assert records.session_ids(environ) == [record.id]  # so the next command can try again
+    assert recovery.recover(environ, remove=Removals()).cleaned == [record.id]
 
 
 def test_unreadable_record_is_reported_and_kept(environ: dict[str, str]) -> None:
