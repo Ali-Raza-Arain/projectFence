@@ -42,6 +42,7 @@ _COUNTS = ("added", "changed", "deleted", "renamed", "binary", "host_code", "ref
 # SESSION_SPEC § 6.2. A name ending in "?" is optional.
 EVENTS: dict[str, dict[str, FieldType]] = {
     "session.created": {"project_root": "str", "projectfence_version": "str"},
+    "session.recovered": {},
     "warning": {"kind": "str", "path": "str"},
     "policy.loaded": {
         "source": frozenset({"file", "defaults"}),

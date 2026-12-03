@@ -45,6 +45,12 @@ TERM_NAME = re.compile(r"[A-Za-z0-9._+-]{1,64}")
 DEFAULT_TERM = "xterm-256color"
 PROXY_URL = f"http://127.0.0.1:{relay.PORT}"
 RELAY_FILE = Path(relay.__file__)
+# Podman copies the host's /etc/hosts (its name and private names) into a container that has none
+# of its own, so both containers get this one, with only localhost (M4 review, TH-01).
+HOSTS_FILE = Path(__file__).parent / "hosts"
+# Without this, Ctrl+P Ctrl+Q would detach the terminal and end the session, and Podman would hold
+# back every Ctrl+P, a key Claude Code uses (M4 review).
+NO_DETACH = "--detach-keys="
 RELAY_LIMITS = ("--memory=256m", "--memory-swap=256m", "--cpus=0.5", "--pids-limit=64")
 READY_LINE = b"relay: ready"
 READY_SECONDS = 10.0
@@ -172,6 +178,11 @@ def mount(source: Path | str, destination: str, *, read_only: bool) -> str:
     return "--mount=" + ",".join(_quote(item) for item in fields)
 
 
+def hosts_mount() -> str:
+    """ProjectFence's own ``/etc/hosts``, read-only, in place of a copy of the host's."""
+    return mount(_own(HOSTS_FILE, folder=False), "/etc/hosts", read_only=True)
+
+
 def _own(path: Path, *, folder: bool) -> Path:
     """``path`` must be absolute and exist as a folder or a regular file, and not be a link."""
     if not path.is_absolute():
@@ -240,6 +251,7 @@ def create_args(spec: Spec) -> tuple[list[str], dict[str, str]]:
         credentials = _own(spec.credentials, folder=False)
         mounts.append(mount(credentials, f"{CONFIG}/.credentials.json", read_only=False))
     mounts.append(mount(_own(spec.claude_binary, folder=False), BINARY, read_only=True))
+    mounts.append(hosts_mount())
     env_args, secret = environment(spec)
     limits = spec.limits
     args = [
@@ -281,6 +293,7 @@ def relay_args(spec: Spec) -> list[str]:
         *RELAY_LIMITS,
         mount(gateway_dir, GATEWAY, read_only=True),
         mount(_own(RELAY_FILE, folder=False), RELAY_SCRIPT, read_only=True),
+        hosts_mount(),
         DEFAULT_IMAGE,
         "python3",
         "-I",
@@ -391,7 +404,7 @@ def start(
         before_attach()
     sandbox.tracked.append(tracker.register(f"{agent} terminal", lambda: _kill(sandbox)))
     sandbox.attached = run_attached(
-        ["podman", "start", "--attach", *(["--interactive"] if spec.tty else []), agent],
+        ["podman", "start", "--attach", NO_DETACH, *(["--interactive"] if spec.tty else []), agent],
         env=podman_env(environ),
         cwd=sandbox.cwd,
     )

@@ -164,7 +164,7 @@ def decode(raw: bytes, session_id: str) -> Record:
             changed_files=data.get("changed_files"),
             claude_version=data.get("claude_version"),
         )
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError) as exc:
         raise BadRecord(session_id) from exc
     if data.get("format") != FORMAT or record.id != session_id:
         raise BadRecord(session_id)

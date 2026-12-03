@@ -17,9 +17,11 @@ Podman is used only for those sessions, never on every command (owner decision 2
 A sandbox that cannot be removed is reported; the session stays ``stale`` for the next try.
 """
 
+import contextlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
+from projectfence.audit import AuditLog
 from projectfence.errors import ProjectFenceError
 from projectfence.gateway.server import remove_leftover
 from projectfence.sandbox import podman
@@ -58,6 +60,13 @@ def _clean_setup(environ: Mapping[str, str], record: Record, remove: RemoveSandb
     remove_session_folder(environ, record.id)
 
 
+def _log_recovered(environ: Mapping[str, str], session_id: str) -> None:
+    """Note it in the session's audit log. A log that cannot be written stops nothing: the sandbox
+    is already gone, and the terminal message still comes (owner decision 2026-12-19)."""
+    with contextlib.suppress(ProjectFenceError, OSError), AuditLog.open(session_id, environ) as log:
+        log.write("session.recovered")
+
+
 def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) -> Report:
     remove = remove or remove_sandbox
     report = Report()
@@ -78,11 +87,13 @@ def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) 
                 remove(session_id, environ)
                 remove_leftover(environ, session_id)
                 records.write(environ, record.moved_to(State.ENDED))
+                _log_recovered(environ, session_id)
                 report.recovered.append(session_id)
             elif record.state is State.STALE:  # an earlier removal failed: try again
                 remove(session_id, environ)
                 remove_leftover(environ, session_id)
                 records.write(environ, record.moved_to(State.ENDED))
+                _log_recovered(environ, session_id)
                 report.recovered.append(session_id)
         except (ProjectFenceError, OSError):
             report.left.append(session_id)
