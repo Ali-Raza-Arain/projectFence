@@ -3,7 +3,7 @@
 Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: ADR-0002, ADR-0012, [architecture](../architecture/ARCHITECTURE.md), decisions D41–D43
 
-> Nothing is implemented yet. These rules apply from the first line of code.
+> These rules apply to every line of code.
 
 ## 1. Language and tools
 

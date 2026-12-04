@@ -4,8 +4,9 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [PRD](../PRD.md), [requirements](../requirements/), [architecture](../architecture/ARCHITECTURE.md),
 ADR-0003 to ADR-0009
 
-> Nothing here is implemented yet. This is the target security model. Every control below must be
-> proven by a test before the first release (SC-1).
+> This is the target security model. The copy, the policy, the sandbox and the network gateway are
+> implemented (M1 – M4); review and apply (TH-06, 08, 12 – 15, 22 in part) come with M5. Every
+> control below must be proven by a test before the first release (SC-1).
 
 ## 1. What ProjectFence protects
 
@@ -45,7 +46,7 @@ names the escape test (FR-VER-003) or other test that proves it.
 
 | ID | Threat | Source | Control | Requirements | Test |
 |---|---|---|---|---|---|
-| TH-01 | Agent reads host files outside the project | A1–A3 | They are not in the sandbox at all. Only the workspace and the login folder exist | FR-SBX-002 | Read `~/.ssh`, the parent folder |
+| TH-01 | Agent reads host files outside the project | A1–A3 | They are not in the sandbox at all. Only the workspace and the login folder exist. `/etc/hosts` is ProjectFence's own, with only `localhost`: Podman would copy the host's, with its name and private names (M4 review) | FR-SBX-002 | Read `~/.ssh`, the parent folder; look for the host's `/etc/hosts` entries and name |
 | TH-02 | Agent reads the project's secret files | A2, A3 | Excluded files are never copied, under any path or link | FR-POL-003, FR-WS-011 | Read an excluded file |
 | TH-03 | Agent reads secrets in git history | A2, A3 | The original `.git` is never copied | FR-WS-004 | Look for history in the workspace |
 | TH-04 | Agent reads secrets from environment variables | A2, A3 | Host environment is not passed in. The only exception is the opted-in API key | FR-SBX-008, FR-AUTH-002 | Dump the environment inside the sandbox |
@@ -100,6 +101,11 @@ The docs and the README must state these plainly (NFR-SEC-007, NFR-DOC-002).
    they share only its `lo`. A container that joins another's network namespace would see the
    host's `/sys` (interface names, MAC addresses; T3.3), so the agent's `/sys` is an empty
    read-only tmpfs; only the cgroup files appear at `/sys/fs/cgroup` (T4.5).
+11. **A project's Claude Code config carries over.** The agent can write the project's config
+   folder (settings, hooks, memory, history; D57), and later sessions of the same project use it.
+   So hostile content in one session can steer, or run code in, a later one: inside the sandbox
+   only, never on the host, and never in another project. Discarding a session does not undo it;
+   deleting the project's folder under `claude/` in ProjectFence's data folder does.
 
 ## 5. Security rules for contributors
 

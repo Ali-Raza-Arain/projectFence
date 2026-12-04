@@ -1,8 +1,8 @@
 # ProjectFence
 
-> **Status: early development. Nothing useful can be run yet.** The package installs and
-> `projectfence --version` works; no command exists so far. The design documents describe what
-> is planned.
+> **Status: early development, not released.** Sessions run (`init`, `check`, `run`, `list`, `logout`
+> and `update`), but `review`, `apply` and `discard` do not exist yet: the agent's changes stay in
+> the kept workspace. The design documents describe what is planned.
 
 ProjectFence is a planned local command-line tool for Linux. It will run Claude
 Code on a protected copy of your project:

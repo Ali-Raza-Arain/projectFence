@@ -3,7 +3,7 @@
 Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [requirements](../requirements/), [security model](../security/SECURITY_MODEL.md), D42
 
-> Nothing is implemented yet. This is how ProjectFence will be tested.
+> This is how ProjectFence is tested. The apply and review tests come with M5.
 
 ## 1. Goals
 

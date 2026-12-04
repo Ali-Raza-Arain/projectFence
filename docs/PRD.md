@@ -3,7 +3,7 @@
 Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Source: the idea brief (approved 2026-11-07)
 
-> **Nothing described here is implemented yet.** This document is the target for the MVP.
+> **Implementation is in progress;** [FEATURES](FEATURES.md) says what exists. This document is the target for the MVP.
 > References such as `K4`, `D17` and `N1` point to the idea brief.
 
 ## 1. Summary

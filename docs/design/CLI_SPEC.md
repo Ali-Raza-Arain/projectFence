@@ -4,7 +4,8 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
 [architecture](../architecture/ARCHITECTURE.md), owner decisions D33–D36
 
-> Implemented so far: `init` (§ 3.1, T2.4). Everything else is the target command-line contract.
+> Implemented so far: `init`, `check`, `run`, `list`, `logout` and `update`. `review`, `apply` and
+> `discard` (M5) are the target command-line contract.
 
 ## 1. Conventions
 

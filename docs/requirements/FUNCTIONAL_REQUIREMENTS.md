@@ -3,7 +3,7 @@
 Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [PRD](../PRD.md)
 
-> Nothing here is implemented yet. These are target requirements for the MVP.
+> Implementation is in progress: [FEATURES](../FEATURES.md) says what exists. These are target requirements for the MVP.
 
 **Keywords** follow RFC 2119:
 - **MUST / MUST NOT:** required for the MVP.

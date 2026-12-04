@@ -1,6 +1,6 @@
 # ProjectFence: Documentation Index
 
-> **Nothing is implemented yet.** Every document here is a specification of planned work. When
+> **Implementation is in progress;** [FEATURES](FEATURES.md) says what exists. Every document here is a specification of planned work. When
 > code lands, the feature's status in [FEATURES.md](FEATURES.md) changes in the same commit.
 
 ## Start here

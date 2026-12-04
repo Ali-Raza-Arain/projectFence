@@ -4,7 +4,7 @@ Status: Approved by the owner 2026-11-07; § 4.1, § 5, § 6, § 7, § 9, § 13 
 Sources: [PRD](../PRD.md), [functional](../requirements/FUNCTIONAL_REQUIREMENTS.md) and
 [non-functional](../requirements/NON_FUNCTIONAL_REQUIREMENTS.md) requirements
 
-> Nothing here is implemented yet. This describes the target design.
+> Implemented up to the end of a session (M4). The change set, review and apply come with M5.
 >
 > The M0 spikes (T0.2–T0.7) decided the runtime and the network wiring:
 > - § 5: rootless Podman (ADR-0010);
@@ -189,9 +189,13 @@ The runtime sits behind this interface, so another backend could be added later:
   - the workspace at `/workspace` (rw), and each read-only path bind-mounted `:ro` over it;
   - the per-project Claude config folder (rw), as `CLAUDE_CONFIG_DIR`;
   - `.credentials.json` bind-mounted (rw) into it;
-  - the pinned Claude Code binary (ro).
+  - the pinned Claude Code binary (ro);
+  - ProjectFence's own `/etc/hosts` (ro), in both containers: it names only `localhost`. Podman
+    would otherwise copy the host's file, with the host's name (TH-01, M4 review).
 
   The gateway socket folder is **not** mounted here; only the relay container has it (§ 6).
+- **Terminal:** `podman start --attach --detach-keys=`. Podman's default detach keys (Ctrl+P Ctrl+Q)
+  would end the session, and hold back every Ctrl+P (M4 review).
 - **Limits** (D58): `--memory=<m> --memory-swap=<m> --cpus=<c> --pids-limit=<p>`. The defaults are
   4 GiB, 2 CPUs and 1024 processes; the policy can change them.
 - **Network:** `--network=none` (§ 6).

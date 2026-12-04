@@ -6,12 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-- After ProjectFence was killed (SIGKILL), the next command now also removes the session's gateway
-  socket folder under `$XDG_RUNTIME_DIR/projectfence/`, and the containers of a session that was
-  killed while a failed start was being cleaned up (T4.8).
-
 ### Added
+- The audit log notes a session that a later command had to recover (`session.recovered`).
 - Sandbox and escape tests on the real runtime (T4.8): host files, the original project, the
   environment, the audit log, privileges, limits, SIGKILL at each stage, and every way a session
   ends. `tests/escape/mutation_run.py` shows that they fail when a control is removed.
@@ -213,6 +209,13 @@ All notable changes to this project are documented here. The format follows
   (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
 
 ### Fixed
+- The sandbox no longer gets a copy of the host's `/etc/hosts`, which held the computer's name and
+  any private names in it. It now gets ProjectFence's own file, with only `localhost` (M4 review).
+- Ctrl+P Ctrl+Q in a session no longer detaches the terminal, which ended the session, and a single
+  Ctrl+P reaches Claude Code at once (M4 review).
+- After ProjectFence was killed (SIGKILL), the next command now also removes the session's gateway
+  socket folder under `$XDG_RUNTIME_DIR/projectfence/`, and the containers of a session that was
+  killed while a failed start was being cleaned up (T4.8).
 - M3 review: the gateway counts at most 1000 distinct blocked hosts, so made-up names cannot grow
   ProjectFence's memory; later new hosts are counted as `(other hosts)`. The gateway refuses a
   session ID that is not six lowercase letters and digits before building a path from it. Test

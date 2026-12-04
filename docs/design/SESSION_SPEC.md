@@ -4,7 +4,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
 [architecture § 4, § 7, § 8, § 11](../architecture/ARCHITECTURE.md)
 
-> Nothing here is implemented yet. This is the target behavior.
+> Implemented up to the end of a session (M4). Review, apply and discard come with M5.
 
 This spec covers what a session is, what `run` does step by step, how special items in a project
 are handled, which files review highlights, and the audit log format.
@@ -164,6 +164,7 @@ code.
 | `event` | Fields |
 |---|---|
 | `session.created` | `project_root`, `projectfence_version` |
+| `session.recovered` | none. The session was cut short, and a later command removed its sandbox (T4.4; owner decision 2026-12-19). If the log cannot be written, the recovery goes on |
 | `warning` | `kind`, `path` |
 | `policy.loaded` | `source` (`file` or `defaults`), and counts: `excluded`, `read_only`, `included`, `allowed_domains` |
 | `copy.done` | `files`, `bytes` |
