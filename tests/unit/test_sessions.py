@@ -1,6 +1,7 @@
 """Session records, the project lock and recovery (T4.4). Podman is never called: the sandbox
 removal is replaced. Real child processes stand in for a killed ProjectFence run."""
 
+import json
 import os
 import signal
 import socket
@@ -9,11 +10,13 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from projectfence.audit import log_path
 from projectfence.cli import check_command, main
 from projectfence.errors import Category, ProjectFenceError
 from projectfence.sessions import lock, records, recovery
@@ -26,7 +29,11 @@ PROJECT = "a" * 64
 
 @pytest.fixture
 def environ(tmp_path: Path) -> dict[str, str]:
-    return {"HOME": str(tmp_path / "home"), "XDG_DATA_HOME": str(tmp_path / "data")}
+    return {
+        "HOME": str(tmp_path / "home"),
+        "XDG_DATA_HOME": str(tmp_path / "data"),
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+    }
 
 
 @pytest.fixture
@@ -127,12 +134,41 @@ def test_ending_sets_the_end_time() -> None:
 
 @pytest.mark.parametrize(
     "raw",
-    [b"", b"{", b"[]", b'{"id": "abc123"}', b'{"format": 2}', b"\xff"],
+    [
+        b"",
+        b"{",
+        b"[]",
+        b'{"id": "abc123"}',
+        b'{"format": 2}',
+        b"\xff",
+        b"[" * 100_000,
+        b'{"id": "abc123", "project_root": "/p", "created": "t", "state": "ended",'
+        b' "owner": {"pid": 1e999, "start": 1}}',
+    ],
 )
 def test_bad_records_are_refused(raw: bytes) -> None:
     # Covers: FR-SES-004 (helper)
     with pytest.raises(BadRecord):
         records.decode(raw, "abc123")
+
+
+def test_a_record_of_another_format_is_refused(environ: dict[str, str]) -> None:
+    # Covers: FR-SES-004 (helper)
+    record = make_session(environ, State.ENDED, records.current_owner())
+    raw = records.encode(record).replace(b'"format": 1', b'"format": 2')
+    assert raw != records.encode(record)
+    with pytest.raises(BadRecord):
+        records.decode(raw, record.id)
+
+
+def test_reading_an_id_that_is_not_one_is_refused(environ: dict[str, str]) -> None:
+    # Covers: FR-SES-004 (helper)
+    record = replace(make_session(environ, State.ENDED, records.current_owner()), id="NOT-ID")
+    folder = records.sessions_folder(environ) / "NOT-ID"
+    folder.mkdir(mode=0o700)
+    (folder / "session.json").write_bytes(records.encode(record))
+    with pytest.raises(BadRecord):
+        records.read(environ, "NOT-ID")
 
 
 def test_record_for_another_id_is_refused(environ: dict[str, str]) -> None:
@@ -226,6 +262,7 @@ def test_a_link_in_place_of_the_lock_is_refused(environ: dict[str, str], tmp_pat
     lock.acquire(environ, PROJECT, tracker=Tracker()).release()
     path = Path(environ["XDG_DATA_HOME"]) / "projectfence" / "locks" / PROJECT
     path.unlink()
+    (tmp_path / "elsewhere").write_text("a file that could be locked")
     path.symlink_to(tmp_path / "elsewhere")
     with pytest.raises(ProjectFenceError) as caught:
         lock.acquire(environ, PROJECT, tracker=Tracker())
@@ -246,6 +283,24 @@ def test_killed_run_is_recovered_and_its_workspace_kept(environ: dict[str, str])
     workspace = records.sessions_folder(environ) / record.id / "workspace"
     assert (workspace / "work.txt").read_text() == "agent work"
     assert recovery.recover(environ, remove=removals).recovered == []  # nothing twice
+
+
+@pytest.mark.parametrize("state", [State.RUNNING, State.STALE])
+def test_a_recovery_is_in_the_audit_log(environ: dict[str, str], state: State) -> None:
+    # Covers: FR-SES-004, FR-AUD-001 (part)
+    record = make_session(environ, state, dead_owner())
+    recovery.recover(environ, remove=Removals())
+    (line,) = log_path(record.id, environ).read_text().splitlines()
+    assert json.loads(line)["event"] == "session.recovered"
+
+
+def test_a_log_that_cannot_be_written_stops_no_recovery(
+    environ: dict[str, str], tmp_path: Path
+) -> None:
+    # Covers: FR-SES-004
+    (tmp_path / "state").write_text("not a folder")
+    record = make_session(environ, State.RUNNING, dead_owner())
+    assert recovery.recover(environ, remove=Removals()).recovered == [record.id]
 
 
 def test_live_sessions_are_never_touched(
@@ -311,13 +366,16 @@ def test_the_gateway_folder_of_a_killed_session_is_removed(
 
 
 def test_gateway_cleanup_follows_no_link_and_deletes_only_a_socket(
-    environ: dict[str, str], tmp_path: Path
+    environ: dict[str, str],
 ) -> None:
     # Covers: NFR-REL-002 (part)
+    with tempfile.TemporaryDirectory(prefix="pf") as short:  # a socket path fits 107 bytes
+        _check_gateway_cleanup_is_careful(environ, Path(short))
+
+
+def _check_gateway_cleanup_is_careful(environ: dict[str, str], tmp_path: Path) -> None:
     environ["XDG_RUNTIME_DIR"] = str(tmp_path)
-    (tmp_path / "projectfence").mkdir()
-    target = tmp_path / "target"
-    target.mkdir()
+    target = plant_gateway_folder(tmp_path, "target")  # a real socket behind the link
     linked = make_session(environ, State.RUNNING, dead_owner())
     (tmp_path / "projectfence" / linked.id).symlink_to(target)
     filled = make_session(environ, State.RUNNING, dead_owner())
@@ -325,7 +383,7 @@ def test_gateway_cleanup_follows_no_link_and_deletes_only_a_socket(
     (tmp_path / "projectfence" / filled.id / "gw.sock").write_text("not a socket")
     report = recovery.recover(environ, remove=Removals())
     assert sorted(report.left) == sorted([linked.id, filled.id])
-    assert target.is_dir()
+    assert (target / "gw.sock").exists()
     assert (tmp_path / "projectfence" / filled.id / "gw.sock").read_text() == "not a socket"
 
 

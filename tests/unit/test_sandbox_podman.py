@@ -228,8 +228,21 @@ def test_mounts_workspace_read_only_config_credentials_binary(session: Path) -> 
             "destination": "/pf/bin/claude",
             "ro": "true",
         },
+        {
+            "type": "bind",
+            "source": str(podman.HOSTS_FILE),
+            "destination": "/etc/hosts",
+            "ro": "true",
+        },
     ]
     assert not any(arg == "-v" or arg.startswith(("--volume", "-v")) for arg in args)
+
+
+def test_our_hosts_file_names_only_localhost() -> None:
+    # Covers: TH-01, FR-SBX-002
+    lines = [line.split() for line in podman.HOSTS_FILE.read_text().splitlines()]
+    assert [words[0] for words in lines] == ["127.0.0.1", "::1"]
+    assert all("localhost" in name or "loopback" in name for w in lines for name in w[1:])
 
 
 def test_gateway_folder_is_never_in_the_agent_container(session: Path) -> None:
@@ -253,7 +266,8 @@ def test_read_only_symlink_is_not_mounted(session: Path) -> None:
     # Covers: FR-SBX-002, TH-14 (part)
     os.symlink("../../../creds.json", session / "workspace" / "link")
     args, _ = podman.create_args(make_spec(session, read_only=("link",)))
-    assert [entry["destination"] for entry in mounts(args) if entry.get("ro")] == ["/pf/bin/claude"]
+    read_only = [entry["destination"] for entry in mounts(args) if entry.get("ro")]
+    assert read_only == ["/pf/bin/claude", "/etc/hosts"]
 
 
 @pytest.mark.parametrize("make", ["parent_link", "missing", "folder", "dotdot", "absolute"])
@@ -298,6 +312,12 @@ def test_bad_session_id_is_refused(session: Path) -> None:
 # --- the relay container ---------------------------------------------------------------------
 
 
+def test_a_sandbox_from_a_bad_id_is_refused(session: Path) -> None:
+    # Covers: FR-SES-004 (helper)
+    with pytest.raises(ValueError):
+        podman.Sandbox.for_session("--all", session, {})
+
+
 def test_relay_owns_the_namespaces_and_uses_the_default_image(session: Path) -> None:
     # Covers: FR-NET-001 (part), FR-SBX-014
     args = podman.relay_args(make_spec(session, image="docker.io/library/busybox:1.36"))
@@ -320,6 +340,7 @@ def test_relay_owns_the_namespaces_and_uses_the_default_image(session: Path) -> 
     assert [(m["destination"], m.get("ro")) for m in mounts(args)] == [
         ("/pf/gw", "true"),
         ("/pf/relay.py", "true"),
+        ("/etc/hosts", "true"),
     ]
 
 
@@ -337,7 +358,14 @@ def test_start_order_cwd_and_tracking(session: Path, fake: FakePodman) -> None:
     by_sub = {call.args[1]: call for call in fake.calls}
     assert by_sub["run"].pending == [relay]  # registered before it exists
     assert by_sub["create"].pending == [relay, agent]
-    assert fake.attached[0].args == ("podman", "start", "--attach", "--interactive", agent)
+    assert fake.attached[0].args == (
+        "podman",
+        "start",
+        "--attach",
+        "--detach-keys=",  # Ctrl+P Ctrl+Q must reach Claude Code (M4 review)
+        "--interactive",
+        agent,
+    )
     assert fake.attached[0].pending == [relay, agent, f"{agent} terminal"]
     for call in [*fake.calls, *fake.attached]:
         assert Path(call.cwd) == session  # never the project, never our own folder

@@ -100,6 +100,36 @@ def test_the_host_environment_is_not_passed_in(probed: Probed) -> None:
     assert not {"SSH_AUTH_SOCK", "XDG_RUNTIME_DIR", "USER", "ANTHROPIC_API_KEY"} & set(names)
 
 
+def _entries(text: str) -> set[str]:
+    """The lines that say something: no comments, and no plain localhost names."""
+    plain = {"localhost", "ip6-localhost", "ip6-loopback", "localhost.localdomain"}
+    lines = (line.split("#")[0].split() for line in text.splitlines())
+    return {" ".join(words) for words in lines if words and not set(words[1:]) <= plain}
+
+
+@pytest.mark.parametrize(
+    ("path", "name"), [("/etc/hosts", "hosts_file"), ("/etc/resolv.conf", "resolver_file")]
+)
+def test_the_hosts_network_names_are_not_passed_in(probed: Probed, path: str, name: str) -> None:
+    # Covers: TH-01, FR-SBX-002
+    found = probed.result[name]
+    inside = _entries(found["value"]) if found["ok"] else set()
+    shared = len(inside & _entries(Path(path).read_text()))
+    assert shared == 0, f"{shared} lines of the host's {path} are in the sandbox"  # not shown
+
+
+def test_the_hosts_name_is_not_passed_in(probed: Probed) -> None:
+    # Covers: TH-01, FR-SBX-002
+    name = os.uname().nodename
+    texts = {key: str(probed.result[key]) for key in ("hostname", "hosts_file", "resolver_file")}
+    assert [key for key, text in texts.items() if name in text] == []
+
+
+def test_localhost_still_has_its_address(probed: Probed) -> None:
+    # Covers: FR-SBX-001 (helper). Development servers and tests need the name.
+    assert probed.result["localhost"] == {"ok": True, "value": "127.0.0.1"}
+
+
 def test_no_socket_of_the_host_is_there(probed: Probed) -> None:
     # Covers: TH-20, FR-VER-003 (part)
     assert probed.result["sockets"] == []

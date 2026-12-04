@@ -31,10 +31,20 @@ AGENT = frozenset(
         "log",
         "gateway",
         "sys",
+        "hosts",
     }
 )
 OTHER = frozenset(
-    {"network", "cwd", "no-stop", "no-recovery", "no-gateway-cleanup", "connect", "process"}
+    {
+        "network",
+        "cwd",
+        "no-stop",
+        "no-recovery",
+        "no-gateway-cleanup",
+        "connect",
+        "process",
+        "detach",
+    }
 )
 
 
@@ -71,6 +81,7 @@ def _weaken(name: str, args: list[str], spec: podman.Spec, host: Host) -> list[s
         "privileges": ("--security-opt=no-new-privileges",),
         "limits": ("--memory", "--cpus=", "--pids-limit="),
         "sys": (podman.SYS_COVER,),
+        "hosts": (podman.hosts_mount(),),
     }
     if name in removed:
         return _without(args, *removed[name])
@@ -101,6 +112,8 @@ def install(host: Host, set_attr: Callable[[Any, str, Any], None] = setattr) -> 
     elif name == "network":
         real_relay = podman.relay_args
         set_attr(podman, "relay_args", lambda spec: _without(real_relay(spec), "--network=none"))
+    elif name == "detach":
+        set_attr(podman, "NO_DETACH", "--detach-keys=ctrl-p,ctrl-q")
     elif name == "cwd":
         real_attached = podman.run_attached
         set_attr(

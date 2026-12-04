@@ -30,6 +30,8 @@ EXPECTED = {
     "limits": BOUNDARIES + "test_the_memory_limit_holds",
     "runtime-socket": BOUNDARIES + "test_no_socket_of_the_host_is_there",
     "log": BOUNDARIES + "test_the_audit_log_is_nowhere_in_the_sandbox",
+    "hosts": BOUNDARIES + "test_the_hosts_network_names_are_not_passed_in[/etc/hosts-hosts_file]",
+    "detach": "tests/sandbox/test_terminal.py::test_ctrl_p_and_ctrl_q_reach_the_agent",
     "cwd": BOUNDARIES + "test_running_out_of_memory_writes_nothing_into_the_original",
     "gateway": NETWORK + "test_no_gateway_socket_and_no_relay_process_visible",
     "sys": NETWORK + "test_no_host_interfaces_in_sys",

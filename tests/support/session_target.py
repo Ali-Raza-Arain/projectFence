@@ -3,7 +3,7 @@ script by ``support.session_runner``, never imported by pytest.
 
 Usage: ``session_target.py <config.json> <command> [arguments]``. It runs the real CLI with:
 - a script in place of Claude Code, and fake login and config folders (never the owner's);
-- a chosen session ID, no terminal, and small limits;
+- a chosen session ID, a terminal only if asked for, and small limits;
 - an audit hook that records every connection and name lookup Python makes (NFR-SEC-002). What
   git and Podman do themselves is not seen;
 - a ``stage`` at which it writes a marker and waits, so the test can kill it there, or where it
@@ -84,7 +84,7 @@ def _open_sandbox(spec: podman.Spec, environ: Any, **kwargs: Any) -> podman.Sand
     limits = Limits(**CONFIG["limits"])
     before = _before("created", kwargs.pop("before_attach"))
     return podman.start(
-        replace(spec, tty=False, limits=limits), environ, before_attach=before, **kwargs
+        replace(spec, tty=CONFIG["tty"], limits=limits), environ, before_attach=before, **kwargs
     )
 
 

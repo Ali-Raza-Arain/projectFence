@@ -4,12 +4,13 @@ baseline, records, lock and gateway; the sandbox and the environment checks are 
 import json
 import signal
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from projectfence.cli import main, run_command
 from projectfence.cli.run_command import end_lines
 from projectfence.envcheck import Check, Status
 from projectfence.errors import Category, Interrupted, ProjectFenceError
@@ -51,6 +52,7 @@ class FakeSandbox:
     open_error: BaseException | None = None
     specs: list[podman.Spec] = field(default_factory=list)
     states_at_open: list[State] = field(default_factory=list)
+    states_with_agent: list[State] = field(default_factory=list)
     stopped: int = 0
 
     def open(self, spec: podman.Spec, environ: Any, *, tracker: Any, before_attach: Any) -> Any:
@@ -59,6 +61,7 @@ class FakeSandbox:
         if self.open_error is not None:
             raise self.open_error
         before_attach()
+        self.states_with_agent.append(records.read(self.environ, spec.session_id).state)
         work = spec.workspace
         (work / "a.txt").write_text("changed by the agent\n")  # one change
         (work / "new.txt").write_text("new\n")  # one addition
@@ -130,13 +133,16 @@ def test_a_session_end_to_end(project: Path, environ: dict[str, str], fake: Fake
     # Covers: FR-SES-001, FR-SES-002, FR-SES-005, FR-SES-008, FR-SBX-011, NFR-USE-002
     ui = FakeUi()
     ended = start(project, environ, fake, ui)
-    assert TRACKER.teardown() == []
     sid = ended.session_id
+    gateway_dir = Path(environ["XDG_RUNTIME_DIR"]) / "projectfence" / sid
+    assert not gateway_dir.exists()  # stopped by the session itself, before the last teardown
+    assert TRACKER.teardown() == []
     assert ended.changed_files == 2 and ended.claude_code == 3
     record = records.read(environ, sid)
     assert record.state is State.ENDED and record.changed_files == 2
     assert record.claude_version == "2.1.319"
     assert fake.states_at_open == [State.READY]
+    assert fake.states_with_agent == [State.RUNNING]  # written before the agent starts
     assert fake.stopped == 1
     assert (ended.workspace / "new.txt").exists()  # kept after teardown (N1)
     assert not (ended.workspace / ".env").exists()  # excluded by the default policy
@@ -180,8 +186,47 @@ def test_sandbox_failure_leaves_no_session(
     fake.open_error = ProjectFenceError("no sandbox", "fix", Category.SANDBOX)
     with pytest.raises(ProjectFenceError):
         start(project, environ, fake, FakeUi())
+    (sid,) = records.session_ids(environ)
+    assert records.read(environ, sid).state is State.FAILED
     assert TRACKER.teardown() == []
     assert records.session_ids(environ) == []
+
+
+def test_read_only_files_reach_the_sandbox(
+    project: Path, environ: dict[str, str], fake: FakeSandbox
+) -> None:
+    # Covers: FR-SBX-007, TH-07 (part)
+    (project / ".projectfence.yaml").write_text('version: 1\nread_only:\n  - "docs/"\n')
+    start(project, environ, fake, FakeUi())
+    assert fake.specs[0].read_only == ("docs/guide.md",)
+
+
+def test_names_on_the_terminal_are_escaped(
+    project: Path, environ: dict[str, str], fake: FakeSandbox, tmp_path: Path
+) -> None:
+    # Covers: FR-REV-007 (part), TH-12 (part)
+    esc = chr(27)
+    hostile = project.rename(tmp_path / f"repo{esc}[2J")
+    (hostile / f"out{esc}[2J").symlink_to("/etc/hostname")
+    ui = FakeUi()
+    ended = start(hostile, environ, fake, ui)
+    assert any(line.startswith("warning: symlink out") for line in ui.lines)
+    folder = tmp_path / f"w{esc}[2J"
+    lines = [*ui.lines, *end_lines(replace(ended, workspace=folder, log=folder))]
+    assert not any(esc in line for line in lines)
+
+
+def test_a_start_failure_shows_podmans_last_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Covers: NFR-USE-001 (part)
+    def fail(*args: Any, **kwargs: Any) -> Ended:
+        raise podman.StartFailed("the sandbox could not be started", "first\nsecond")
+
+    monkeypatch.setattr(run_command, "run_session", fail)
+    assert main(["run"]) == 6
+    err = capsys.readouterr().err
+    assert err.startswith("  | first\n  | second\nerror: the sandbox could not be started\n")
 
 
 def test_failed_checks_start_nothing(

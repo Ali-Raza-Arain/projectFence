@@ -105,6 +105,21 @@ def test_a_file_in_place_of_the_project_is_missing(
     assert _list(tmp_path, monkeypatch, capsys, "--all")[1].endswith("/file (missing)\n")
 
 
+def test_a_project_that_cannot_be_reached_is_not_called_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Covers: FR-SES-006
+    closed = tmp_path / "closed"
+    (closed / "project").mkdir(parents=True)
+    _session("k3f9qa", closed / "project", "2026-12-15T09:03:00Z")
+    closed.chmod(0)
+    try:
+        out = _list(tmp_path, monkeypatch, capsys, "--all")[1]
+    finally:
+        closed.chmod(0o700)
+    assert out.endswith("/closed/project\n")
+
+
 def test_nothing_to_list_keeps_stdout_empty(
     repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

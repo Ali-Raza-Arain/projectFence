@@ -113,7 +113,9 @@ class Runner:
     def forever(self) -> str:
         return f"sh -c 'sleep 600; :' {self.marker}"
 
-    def start(self, *command: str, stage: str = "", fail_at: str = "") -> "subprocess.Popen[bytes]":
+    def start(
+        self, *command: str, stage: str = "", fail_at: str = "", terminal: int | None = None
+    ) -> "subprocess.Popen[bytes]":
         config = {
             "base": str(self.base),
             "project": str(self.project),
@@ -124,6 +126,7 @@ class Runner:
             "limits": LIMITS,
             "stage": stage,
             "fail_at": fail_at,
+            "tty": terminal is not None,
         }
         path = self.base / "config.json"
         path.write_text(json.dumps(config))
@@ -135,9 +138,9 @@ class Runner:
         with (self.base / "output.txt").open("wb") as output:  # no pipe: an orphan would hold it
             proc = subprocess.Popen(
                 [sys.executable, str(TARGET), str(path), *command],
-                stdin=subprocess.DEVNULL,
-                stdout=output,
-                stderr=output,
+                stdin=subprocess.DEVNULL if terminal is None else terminal,
+                stdout=output if terminal is None else terminal,
+                stderr=output if terminal is None else terminal,
                 cwd=self.project,
                 env=environ,
                 start_new_session=True,

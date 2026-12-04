@@ -20,6 +20,7 @@ TS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
 
 SAMPLES: dict[str, dict[str, Any]] = {
     "session.created": {"project_root": "/home/user/project", "projectfence_version": "0.1.0"},
+    "session.recovered": {},
     "warning": {"kind": "outside_symlink", "path": "docs/link"},
     "policy.loaded": {
         "source": "defaults",

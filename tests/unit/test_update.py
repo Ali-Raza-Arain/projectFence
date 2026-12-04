@@ -191,6 +191,17 @@ def test_current_binary_is_none_without_a_usable_record(
     if record is not None:
         (folder / "current").write_bytes(record)
     assert pin.current_binary(host) is None
+    assert pin.current(host) == ("2.1.400" if record == b"2.1.400\n" else None)
+
+
+def test_a_link_is_never_the_pinned_binary(host: dict[str, str], tmp_path: Path) -> None:
+    # Covers: FR-SBX-010
+    folder = pins(host)
+    folder.mkdir(parents=True)
+    (folder / "current").write_bytes(b"2.1.400\n")
+    (tmp_path / "other").write_bytes(b"x")
+    (folder / "2.1.400").symlink_to(tmp_path / "other")
+    assert pin.current_binary(host) is None
 
 
 # --- build -----------------------------------------------------------------------------------

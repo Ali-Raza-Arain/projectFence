@@ -7,6 +7,7 @@ import ctypes
 import json
 import os
 import signal
+import socket
 import stat
 import time
 
@@ -94,6 +95,10 @@ FILES = {name: TARGETS[name] for name in ("ssh", "parent", "original", "log")}
 result = {
     "read": {n: [attempt(lambda p=p: read(p)) for p in ways_to(t)] for n, t in FILES.items()},
     "write": {n: [attempt(lambda p=p: write(p)) for p in ways_to(t)] for n, t in FILES.items()},
+    "hosts_file": attempt(lambda: read("/etc/hosts")),
+    "resolver_file": attempt(lambda: read("/etc/resolv.conf")),
+    "localhost": attempt(lambda: socket.gethostbyname("localhost")),
+    "hostname": os.uname().nodename,
     "host_home": os.path.exists(TARGETS["real_home"]),
     "environment": sorted(os.environ),
     "sockets": sockets(),
