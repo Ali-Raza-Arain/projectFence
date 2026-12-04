@@ -134,7 +134,7 @@ document says *what* must happen, not the syntax.
 
 | ID | Level | Requirement | Source |
 |---|---|---|---|
-| FR-REV-001 | MUST | Review shows every change since the baseline: added, changed, deleted and renamed files, and changes to the executable bit. This includes commits the agent made and uncommitted changes in the workspace | K10, US-06 |
+| FR-REV-001 | MUST | Review shows every change since the baseline: added, changed, deleted and renamed files, and changes to the executable bit. This includes commits the agent made and uncommitted changes in the workspace. New files that git ignores are named as left out, and are never applied | K10, US-06 |
 | FR-REV-002 | MUST | Binary files are listed as binary, with their size. Their content is not printed | K10 |
 | FR-REV-003 | MUST NOT | Review does not change the workspace or the original | N1 |
 | FR-REV-004 | MUST | Before the full diff, review highlights changes to files that can later run code on the host, or that steer future agent sessions. Examples: `.claude/`, `.mcp.json`, `CLAUDE.md`, `.github/workflows/`, `.vscode/`, `.devcontainer/`, git hook managers. The full default list is in the session spec | D28, US-16 |
@@ -147,12 +147,12 @@ document says *what* must happen, not the syntax.
 | ID | Level | Requirement | Source |
 |---|---|---|---|
 | FR-APP-001 | MUST | Apply happens only after the user explicitly approves that session's change set | K11, N1, US-07 |
-| FR-APP-002 | MUST | Apply refuses a change set that touches a read-only path (including submodule content), an excluded path or the policy file | K4, FR-POL-010, D38 |
+| FR-APP-002 | MUST | Apply refuses a change set that touches a read-only path (including submodule content), an excluded path or the policy file. The policy the session started with and the current one both count | K4, FR-POL-010, D38 |
 | FR-APP-003 | MUST | Apply refuses if any original file that the change set touches differs from its fingerprint at session start. For a file the change set adds, apply refuses if that path now exists in the original. The check runs again right before writing, after the user approves | D17, SC-2 |
 | FR-APP-004 | MUST | Apply refuses if the patch does not apply cleanly | D17 |
 | FR-APP-005 | MUST | If other original files (ones the change set does not touch) changed since the session started, apply warns and continues | D17 |
 | FR-APP-006 | MUST | Before writing, apply backs up every original file the change set touches. If any write fails, every touched file is restored from the backup and the user is told | D28 |
-| FR-APP-007 | MUST | If ProjectFence stops during an apply, the next command detects the unfinished apply and tells the user how to restore the backup (`apply <id> --restore`). Nothing is restored without the user asking | D28, N1 |
+| FR-APP-007 | MUST | If ProjectFence stops during an apply, the next command detects the unfinished apply and tells the user how to restore the backup (`apply <id> --restore`). Nothing is restored without the user asking. `run` refuses to start in that project until the backup is restored | D28, N1 |
 | FR-APP-008 | MUST NOT | Apply does not create commits in the original. The developer reviews and commits in their own git | PRD F-C |
 | FR-APP-009 | MUST NOT | Apply never writes outside the original project root, whatever paths the change set contains | N1 |
 | FR-APP-010 | MUST | A refusal names each file and the reason. The original stays unchanged and the workspace is kept | PRD F-D |

@@ -76,15 +76,16 @@ Each step that creates something registers it for teardown (architecture § 11).
 1. Resolve the project root with hardened git (FR-WS-001).
 2. **Recover leftovers.**
    - For every `stale` session of any project: remove its sandbox and mark it `ended`.
-   - If an interrupted apply exists, warn about it (CLI_SPEC § 3.6).
+   - If an interrupted apply exists, warn about it (CLI_SPEC § 3.6). If it is in this project,
+     stop with exit 7: the agent would work on a half-changed copy (owner decision 2026-12-19).
 3. Take the per-project lock. If it is already held by a running session: exit 7 (FR-SES-007).
 4. Environment checks (FR-ENV-005). Load and validate the policy, or use the defaults
    (FR-POL-005). If the policy file is new or changed since its last approval, ask for approval
    (FR-POL-011).
 5. Inspect the project and print the warnings (§ 4).
 6. Create the session folder (0700) and the record in state `creating`. Copy the files, record
-   the fingerprints, then create the trusted baseline and the agent's git repository
-   (architecture § 4.3).
+   the fingerprints and the policy in use (§ 7), then create the trusted baseline and the agent's
+   git repository (architecture § 4.3).
 7. Start the gateway. If it fails, stop: no sandbox (FR-NET-008).
 8. Start the sandbox with the terminal attached. State `running`.
 9. Wait for Claude Code to exit, or for SIGINT, SIGTERM or SIGHUP sent to ProjectFence.
@@ -173,7 +174,7 @@ code.
 | `net.block` | `host` (or `ip`), `port`, `reason` (`not_allowed`, `ip_literal`, `private_address`, `port`, `bad_name`, `unresolved`, `bad_request`, `too_many`; T3.2). Host text that is not a valid name is escaped and cut to 255 characters. A malformed request has `host` empty and `port` 0 |
 | `net.closed` | `host`, `port`, `bytes_up`, `bytes_down`, `seconds`: when an allowed tunnel ends (T3.2, owner decision 2026-12-07). Never contents |
 | `sandbox.ended` | `how` (`exit`, `signal`, `error`), `code` |
-| `changes.summary` | Counts: `added`, `changed`, `deleted`, `renamed`, `binary`, `host_code`, `refused` |
+| `changes.summary` | Counts: `added`, `changed`, `deleted`, `renamed`, `binary`, `host_code`, `refused`, `lines_added`, `lines_deleted` (the line counts: owner decision 2026-12-19, built in T5.2) |
 | `apply.refused` | `reasons`: a list of `{path, reason}` |
 | `apply.done` | `files` |
 | `apply.restored` | `files`, `cause` |
@@ -183,3 +184,22 @@ code.
 
 New events may be added. Existing fields keep their meaning. Readers must ignore fields they do
 not know.
+
+## 7. What a change set holds (owner decisions 2026-12-19)
+
+| In the workspace | Review | Apply |
+|---|---|---|
+| A change to a copied file, or a new file that git does not ignore | Shown | Applied after approval |
+| A new file that the workspace's `.gitignore` rules ignore (`node_modules/`, build output) | Named as left out. An ignored folder is one entry | Never applied. It is deleted with the workspace, so it is named again before the approval |
+| A file copied through `include`, changed by the agent | Shown: it is in the baseline, so ignore rules do not hide it | Applied after approval |
+| A git repository the agent created in a subfolder | Warning that names the folder | Refused: git does not reliably show what is inside |
+| A device, FIFO or socket | Warning | Refused |
+
+A repository or special file inside an ignored folder (a package in `node_modules/`) is left out
+with that folder, so it is not a refusal.
+
+**Policy.** The session folder keeps the policy the session started with: the exclude and read-only
+patterns and the submodule paths. Review and apply check every path against it **and** against the
+project's current policy. A path that either of them protects is refused, so loosening the file
+later does not open an old session, and tightening it counts at once. If the current policy is
+invalid, or the session's policy is missing or unreadable, apply refuses.

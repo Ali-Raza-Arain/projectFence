@@ -230,11 +230,13 @@ Shows the session's change set (FR-REV-*). It changes nothing (FR-REV-003).
 
 1. Summary: files added, changed, deleted and renamed, and lines added and removed (FR-REV-006).
 2. Highlighted host-code files (FR-REV-004).
-3. Warnings for anything apply will refuse (FR-REV-005).
+3. Warnings for anything apply will refuse (FR-REV-005), and the ignored files that are left out
+   (SESSION_SPEC § 7).
 4. The full diff in the pager (FR-REV-001, FR-REV-002). Binary files are shown as
    `binary, <size>`. Symlinks are shown as `link -> <target>`.
 
-With `--stat`, only parts 1 to 3 are shown.
+With `--stat`, only parts 1 to 3 are shown. `PAGER` is split into arguments and run without a
+shell.
 
 Exit codes: 0; 4 if there is no such session; 7 if the session is still running.
 
@@ -246,8 +248,10 @@ architecture § 8.
 1. Runs every check first: paths, symlinks, freshness, and a dry-run apply. Any failure means a
    refusal (exit 7). Each refusal names the file and the reason, and the workspace is kept
    (FR-APP-010).
-2. Prints the review summary and the highlights, then asks:
+2. Prints the review summary, the highlights and the ignored files that are left out, then asks:
    `Apply <n> changed files to <project>? [y/N]`
+   stdin, stdout and stderr must all be terminals, so the summary is seen before the answer. If
+   not: exit 2 (owner decision 2026-12-19).
 3. Runs the freshness check and the dry run again, because the original may have changed while
    the prompt waited. Then it backs up the touched files, applies the change set, and verifies
    the result. On a failure, it restores the backup.
@@ -255,14 +259,22 @@ architecture § 8.
    `Changes are uncommitted. Check them with git diff, then commit.`
    The workspace is then removed (D25).
 
+If there is nothing to apply, it says so, names the ignored files that were left out, keeps the
+session, points to `projectfence discard <id>`, and exits with 0 (owner decision 2026-12-19).
+
 `--restore`: if an earlier apply of that session was interrupted (a journal exists), it restores
-the backed-up originals (FR-APP-007).
+the backed-up originals (FR-APP-007). A file that is neither the backed-up version nor the one
+being applied was edited after the crash, or is half-written. Such files are named, and the user
+is asked before they are overwritten. "No" changes nothing and keeps the backup (owner decision
+2026-12-19).
 
 Any command that finds an interrupted apply prints a warning naming
-`projectfence apply <id> --restore`.
+`projectfence apply <id> --restore`. `run` refuses to start in that project until it is restored
+(exit 7).
 
 Exit codes:
 - 0, including when the user declines;
+- 2 without a terminal to approve on;
 - 7 when refused, or when the session is running;
 - 4 if there is no such session;
 - 8 if the apply succeeded but removing the workspace failed;
@@ -275,7 +287,8 @@ workspace and data (FR-DIS-001, FR-DIS-002). The audit log is kept (FR-AUD-004).
 
 - With an explicit ID, it works from any folder. This is how sessions of a missing project are
   removed.
-- Exit codes: 0; 4 if there is no such session; 7 if the session is running; 8 if deletion was
+- Exit codes: 0; 4 if there is no such session; 7 if the session is running, or if its apply was
+  interrupted and the project still exists (the backup is needed for `apply --restore`); 8 if deletion was
   incomplete.
 
 ### 3.8 `logout [--yes]`

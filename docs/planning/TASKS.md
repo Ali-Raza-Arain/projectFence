@@ -18,7 +18,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 · Source: [ROADMAP
 ProjectFence itself never needs root (N3). Installing system packages for a spike does: that is a
 👤 step.
 
-M0 to M4 are detailed (M3 and M4 since T0.8). M5 and M6 are outlines.
+M0 to M5 are detailed (M3 and M4 since T0.8, M5 since 2026-12-19). M6 is an outline.
 
 ---
 
@@ -555,36 +555,91 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
 - **Acceptance:** all pass on the owner's machine. Each security test is shown to fail with its
   control removed.
 
-## M5 — Review, apply and discard (outline)
+## M5 — Review, apply and discard
 
-- [ ] **T5.1** Change set builder:
-  - from the trusted baseline, with a no-follow scan;
-  - special files refused;
-  - classification, host-code highlights and refused paths.
+Owner decisions for this milestone: 2026-12-19, recorded in the specs each task links.
 
-  Covers: FR-REV-001, FR-REV-002, FR-REV-004, FR-REV-005, NFR-SEC-008.
-- [ ] **T5.2** `review`: summary, highlights, warnings, diff, pager and escaping. Covers:
-  FR-REV-003, FR-REV-006, FR-REV-007.
-- [ ] **T5.3** Apply checks: paths (read-only, including submodule content; excluded; the policy
-  file), containment, symlinks, freshness, a dry run, and the re-check after approval. Covers:
-  FR-APP-002 – 005, FR-APP-009, FR-APP-012.
-- [ ] **T5.4** Apply execution (from T1.4: a test that `apply` never passes `assume_yes`; decide
-  whether approval also needs stderr to be a terminal):
-  - approval;
-  - backup and journal;
-  - apply with no commit;
-  - restore;
-  - workspace removal;
-  - `apply --restore`.
+### [ ] T5.1 Change set builder
+- **Depends:** T2.7, T2.8, T4.5
+- **Covers:** FR-REV-001, FR-REV-002, FR-REV-004, FR-REV-005, FR-APP-012, NFR-SEC-005, NFR-SEC-008,
+  NFR-PERF-002
+- **Files:** `src/projectfence/changes/`, `src/projectfence/sessions/`, tests
+- **Do:** architecture § 7, and SESSION_SPEC § 5 and § 7.
+  - `run` saves the session's policy in the session folder.
+  - A no-follow scan finds special files and nested git repositories before git runs.
+  - The change set: classified changes, line counts, refused paths with a reason, host-code
+    highlights with a reason, ignored files left out, the patch.
+  - `run` records `changed_files` from it.
+- **Acceptance:**
+  - added, changed, deleted, renamed, mode, binary and symlink changes are classified, including
+    changes the agent committed;
+  - planted git settings, hooks, filters and `.gitattributes` neither run nor hide a change;
+  - special files, nested repositories, outside symlinks, and excluded, read-only, submodule and
+    policy-file paths are each refused with a reason;
+  - an ignored file is named as left out, and an `include`d file that changed is in the patch;
+  - neither the workspace nor the original changes;
+  - 50,000 files are measured against NFR-PERF-002.
 
-  Covers: FR-APP-001, FR-APP-006 – 008, FR-APP-010, FR-APP-011.
-- [ ] **T5.5** `discard`. Covers: FR-DIS-*.
-- [ ] **T5.6** Host-side tests, with no runtime:
-  - fault injection during apply;
-  - hostile change sets and workspaces built by fixtures.
+### [ ] T5.2 `review`
+- **Depends:** T5.1 · **Covers:** FR-REV-003, FR-REV-005, FR-REV-006, FR-REV-007
+- **Files:** `src/projectfence/cli/`, tests
+- **Do:** CLI_SPEC § 3.5, finding the session from `[id]` (CLI_SPEC § 1), and the
+  `changes.summary` event. The session lookup is shared with `apply` and `discard`.
+- **Acceptance:**
+  - golden output for the summary, the highlights, the warnings and `--stat`;
+  - control characters in names and contents are escaped, in the pager too;
+  - a running session is exit 7, and an unknown or ambiguous ID is exit 4;
+  - the pager runs without a shell.
 
-  Threats: TH-06, TH-07 (at apply time), TH-08, TH-11, TH-12, TH-13, TH-14, TH-15, TH-16,
-  TH-22. The in-sandbox halves of these attacks are in T6.2. Covers: NFR-REL-003, SC-2.
+### [ ] T5.3 Apply checks
+- **Depends:** T5.1
+- **Covers:** FR-APP-002, FR-APP-003, FR-APP-004, FR-APP-005, FR-APP-009, FR-APP-010, FR-APP-012
+- **Files:** `src/projectfence/apply/`, tests
+- **Do:** architecture § 8 steps 1 to 4, as functions that only read and return every refusal. The
+  freshness check and the dry run can run a second time (step 6).
+- **Acceptance:**
+  - each check refuses its own bad change set, and names each file and the reason;
+  - the session's policy and the current one both count, and an invalid current policy refuses;
+  - a git crash is a refusal;
+  - an unrelated change in the original gives only a warning;
+  - the original is unchanged, byte for byte, after every refusal.
+
+### [ ] T5.4 Apply execution and restore
+- **Depends:** T5.2, T5.3
+- **Covers:** FR-APP-001, FR-APP-006, FR-APP-007, FR-APP-008, FR-APP-010, FR-APP-011, NFR-REL-003
+- **Files:** `src/projectfence/apply/`, `src/projectfence/cli/`, `src/projectfence/sessions/`, tests
+- **Do:** architecture § 8 steps 5 to 9, CLI_SPEC § 3.6, the `applying` state, the warning about an
+  interrupted apply in every command except `check`, the refusal in `run`, and the audit events.
+- **Acceptance:**
+  - nothing is written without a `y` on a terminal, and a test shows that `apply` never passes
+    `assume_yes`;
+  - a change to a touched file while the prompt waits is refused;
+  - the project's git index and history are unchanged after an apply;
+  - a failed write restores every touched file;
+  - after a kill, the next command names `apply <id> --restore`, and `run` refuses;
+  - `--restore` asks before it overwrites a file edited after the crash.
+
+### [ ] T5.5 `discard`, and the end line of `run`
+- **Depends:** T5.2 · **Covers:** FR-DIS-001, FR-DIS-002, FR-DIS-003
+- **Files:** `src/projectfence/cli/`, `src/projectfence/sessions/`, tests
+- **Do:** CLI_SPEC § 3.7, and the `next:` line of CLI_SPEC § 3.3.
+- **Acceptance:**
+  - only that session's folder is deleted, no link is followed, and its log stays;
+  - it works for a missing project with an explicit ID;
+  - it refuses a running session, and one with an interrupted apply while its project exists
+    (exit 7);
+  - an incomplete deletion is exit 8 and names what is left.
+
+### [ ] T5.6 Host-side attack and fault tests
+- **Depends:** T5.1 – T5.5 · **Covers:** NFR-REL-003, NFR-SEC-005, NFR-SEC-008, SC-2
+- **Threats:** TH-06, TH-07 (at apply time), TH-08, TH-11, TH-12, TH-13, TH-14, TH-15, TH-16, TH-22
+- **Files:** `tests/`
+- **Do:** tests without a runtime: hostile workspaces and change sets built by fixtures, and an
+  apply that fails or is killed at every step. The in-sandbox halves are in T6.2.
+- **Acceptance:**
+  - after a fault at any step, the original is either fully applied, or exactly as before once it
+    is restored;
+  - each threat has a test that fails when its control is removed.
 
 ## M6 — Audit, escape suite and docs (outline)
 

@@ -262,7 +262,8 @@ The runtime sits behind this interface, so another backend could be added later:
 The workspace is untrusted (D32, NFR-SEC-008). The change set is built like this:
 
 1. Scan the workspace without following links. Skip the agent's `.git`. Refuse any special file
-   (device, FIFO, socket).
+   (device, FIFO, socket) and any other git repository inside the workspace. This comes before
+   git runs: `git add` fails on a repository without a commit.
 2. Compare the workspace against the **trusted baseline** in `baseline/`. ProjectFence runs git
    with:
    - its own git directory;
@@ -284,6 +285,10 @@ The workspace is untrusted (D32, NFR-SEC-008). The change set is built like this
    - a symlink pointing outside the project.
 4. Produce a summary, a readable diff, and the binary patch that apply uses.
 
+New files that the workspace's `.gitignore` ignores are left out and named. Paths are checked
+against the session's policy and the current one (session spec § 7). Renames are found for display
+only; the patch holds a deletion and an addition.
+
 Review (FR-REV-*) only reads this result. It never changes the workspace.
 
 ## 8. Apply (change set → original)
@@ -301,7 +306,8 @@ leave everything unchanged, and keep the workspace (FR-APP-010).
 3. The patch applies cleanly to the original: a dry-run check with hardened git (FR-APP-004).
 4. Other original files that changed since the session started produce a warning only
    (FR-APP-005).
-5. The user sees the summary and approves (FR-APP-001, D39).
+5. The user sees the summary and approves (FR-APP-001, D39). The patch was built before the
+   summary and is not built again, so what was approved is what is applied.
 6. Steps 2 and 3 run again, right before writing, because the original may have changed while the
    prompt waited.
 7. Back up every touched original file into `apply/`, and write the journal (FR-APP-006).
