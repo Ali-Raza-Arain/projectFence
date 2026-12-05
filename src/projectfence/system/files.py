@@ -292,8 +292,9 @@ def _kind(mode: int) -> Kind:
     return Kind.OTHER
 
 
-def scan(root: StrPath) -> list[Entry]:
+def scan(root: StrPath, *, skip: frozenset[str] = frozenset()) -> list[Entry]:
     """List every item below ``root``, parents before children, names sorted, links unfollowed.
+    A name in ``skip`` is left out, with everything below it, but only directly under ``root``.
 
     Only the folders on the current path are open, so a wide tree does not use many descriptors.
     """
@@ -316,6 +317,8 @@ def scan(root: StrPath) -> list[Entry]:
             if name is None:
                 stack.pop()
                 os.close(fd)
+                continue
+            if not prefix and name in skip:
                 continue
             info = os.stat(name, dir_fd=fd, follow_symlinks=False)
             kind = _kind(info.st_mode)

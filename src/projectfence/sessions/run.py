@@ -28,6 +28,7 @@ from typing import Protocol
 
 from projectfence import __version__, auth
 from projectfence.audit import AuditLog, log_path
+from projectfence.changes import change_set, write_session_policy
 from projectfence.envcheck import Check, Status, machine_checks
 from projectfence.errors import Category, ProjectFenceError
 from projectfence.policy import Policy, load
@@ -38,7 +39,7 @@ from projectfence.sessions import lock, network, records
 from projectfence.sessions.records import Record, State
 from projectfence.system.text import escape_untrusted
 from projectfence.system.tracker import TRACKER
-from projectfence.workspace.baseline import baseline_git, create_repositories
+from projectfence.workspace.baseline import create_repositories
 from projectfence.workspace.copy import (
     copy_files,
     create_session_folder,
@@ -83,24 +84,6 @@ def _domains(policy: Policy) -> str:
     if not policy.allow:
         return "Anthropic only"
     return "Anthropic + " + ", ".join(policy.allow)
-
-
-def count_changes(session_dir: Path) -> int:
-    """Changed, added and deleted paths in the workspace against the trusted baseline (owner
-    decision 2026-12-14: the full change set comes in M5). Hardened git, attributes neutralized;
-    the agent's ``.git`` is never read."""
-    result = baseline_git(
-        session_dir,
-        [
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--untracked-files=all",
-            "--ignored=matching",
-            "--no-renames",
-        ],
-    )
-    return sum(1 for entry in result.stdout.split(b"\0") if entry)
 
 
 def _copied_bytes(workspace: Path, plan: Plan) -> int:
@@ -164,6 +147,7 @@ def run_session(
         workspace = session_dir / "workspace"
         fingerprints, copy_warnings = copy_files(plan, workspace, environ)
         write_fingerprints(session_dir, fingerprints)
+        write_session_policy(session_dir, policy, plan.project.submodules)
         for warning in [*plan.warnings(), *copy_warnings]:
             audit.write("warning", kind=warning.kind.value, path=warning.path)
         for warning in copy_warnings:
@@ -223,7 +207,7 @@ def run_session(
             podman.stop(sandbox)
             gateway.stop()
         finally:
-            changed = _safe_count(session_dir)
+            changed = _safe_count(session_dir, root)
             record = record.moved_to(State.ENDED)
             records.write(environ, _with_changes(record, changed, version))
             audit.write("sandbox.ended", how=how, code=code)
@@ -241,9 +225,9 @@ def _with_changes(record: Record, changed: int, version: str) -> Record:
     return replace(record, changed_files=changed, claude_version=version)
 
 
-def _safe_count(session_dir: Path) -> int:
+def _safe_count(session_dir: Path, root: Path) -> int:
     try:
-        return count_changes(session_dir)
+        return len(change_set(session_dir, root).changes)
     except (ProjectFenceError, OSError):
         return -1
 
@@ -296,4 +280,4 @@ def _announce(
         ui.line(f"warning: {_one(warning.text)}")
 
 
-__all__ = ["Declined", "Ended", "Ui", "count_changes", "run_session"]
+__all__ = ["Declined", "Ended", "Ui", "run_session"]

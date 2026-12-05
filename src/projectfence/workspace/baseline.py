@@ -31,7 +31,12 @@ TIMEOUT = 600.0  # 50,000 files took about 5 s in the T0.6 spike
 
 
 def _tree_git(
-    git_dir: Path, work_tree: Path, args: Sequence[str], config: Sequence[str] = ()
+    git_dir: Path,
+    work_tree: Path,
+    args: Sequence[str],
+    config: Sequence[str] = (),
+    index_file: Path | None = None,
+    input: bytes | None = None,
 ) -> Result:
     """Hardened git on ``git_dir`` with ``work_tree``, attributes neutralized, run from a folder
     that is not a project (the session folder)."""
@@ -40,16 +45,27 @@ def _tree_git(
         cwd=work_tree.parent,
         git_dir=git_dir,
         work_tree=work_tree,
+        index_file=index_file,
+        input=input,
         neutralize_attributes=True,
         config=config,
         timeout=TIMEOUT,
     )
 
 
-def baseline_git(session_dir: Path, args: Sequence[str]) -> Result:
+def baseline_git(
+    session_dir: Path,
+    args: Sequence[str],
+    *,
+    index_file: Path | None = None,
+    input: bytes | None = None,
+) -> Result:
     """Run hardened git on the baseline, with the workspace as the work tree, attributes
-    neutralized. The workspace's own ``.git`` is never read."""
-    return _tree_git(session_dir / BASELINE, session_dir / WORKSPACE, args)
+    neutralized. The workspace's own ``.git`` is never read. The change set passes its own
+    ``index_file`` (T5.1)."""
+    return _tree_git(
+        session_dir / BASELINE, session_dir / WORKSPACE, args, index_file=index_file, input=input
+    )
 
 
 def _commit_all(git_dir: Path, work_tree: Path) -> str:

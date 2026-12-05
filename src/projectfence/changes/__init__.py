@@ -1,0 +1,31 @@
+"""The change set: what the agent changed, read from an untrusted workspace (ARCHITECTURE § 7)."""
+
+from projectfence.changes.build import (
+    Change,
+    ChangeKind,
+    ChangeSet,
+    Refusal,
+    build,
+    change_set,
+    patch,
+)
+from projectfence.changes.protected import (
+    Protected,
+    Refused,
+    read_session_policy,
+    write_session_policy,
+)
+
+__all__ = [
+    "Change",
+    "ChangeKind",
+    "ChangeSet",
+    "Protected",
+    "Refusal",
+    "Refused",
+    "build",
+    "change_set",
+    "patch",
+    "read_session_policy",
+    "write_session_policy",
+]
