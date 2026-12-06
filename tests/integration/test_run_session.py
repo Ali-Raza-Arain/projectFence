@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from projectfence.changes import Refused, read_session_policy
 from projectfence.cli import main, run_command
 from projectfence.cli.run_command import end_lines
 from projectfence.envcheck import Check, Status
@@ -141,6 +142,8 @@ def test_a_session_end_to_end(project: Path, environ: dict[str, str], fake: Fake
     record = records.read(environ, sid)
     assert record.state is State.ENDED and record.changed_files == 2
     assert record.claude_version == "2.1.319"
+    saved = read_session_policy(ended.workspace.parent)  # for review and apply (T5.1)
+    assert saved.refuses(".env") is Refused.EXCLUDED and saved.refuses("a.txt") is None
     assert fake.states_at_open == [State.READY]
     assert fake.states_with_agent == [State.RUNNING]  # written before the agent starts
     assert fake.stopped == 1
