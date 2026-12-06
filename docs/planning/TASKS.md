@@ -559,7 +559,7 @@ Detailed in T0.8, from the T0.2, T0.4 and T0.7 findings and ADR-0010.
 
 Owner decisions for this milestone: 2026-12-19, recorded in the specs each task links.
 
-### [ ] T5.1 Change set builder
+### [x] T5.1 Change set builder
 - **Depends:** T2.7, T2.8, T4.5
 - **Covers:** FR-REV-001, FR-REV-002, FR-REV-004, FR-REV-005, FR-APP-012, NFR-SEC-005, NFR-SEC-008,
   NFR-PERF-002

@@ -4,7 +4,8 @@ Status: Approved by the owner 2026-11-07; § 4.1, § 5, § 6, § 7, § 9, § 13 
 Sources: [PRD](../PRD.md), [functional](../requirements/FUNCTIONAL_REQUIREMENTS.md) and
 [non-functional](../requirements/NON_FUNCTIONAL_REQUIREMENTS.md) requirements
 
-> Implemented up to the end of a session (M4). The change set, review and apply come with M5.
+> Implemented up to the end of a session (M4). The change set builder is done (T5.1); review and
+> apply come with the rest of M5.
 >
 > The M0 spikes (T0.2–T0.7) decided the runtime and the network wiring:
 > - § 5: rootless Podman (ADR-0010);
@@ -101,6 +102,7 @@ Dependencies point downward only:
 | ├ `baseline/` | Trusted baseline: a git directory that only ProjectFence uses | 0700 | Never |
 | ├ `session.json` | ID, project root, timestamps, state, ProjectFence PID, runtime handle | 0600 | Never |
 | ├ `fingerprints` | SHA-256 of each copied original file, plus its mode and type (and target, for a symlink) | 0600 | Never |
+| ├ `policy` | The exclude and read-only patterns and the submodule paths the session started with (T5.1) | 0600 | Never |
 | └ `apply/` | Backup and journal, only while an apply runs or after it was interrupted | 0700 | Never |
 | Credentials file | `$XDG_DATA_HOME/projectfence/auth/.credentials.json` | 0600 in a 0700 folder | Only this file, mounted into the project's Claude config folder (D57) |
 | Per-project Claude config | `$XDG_DATA_HOME/projectfence/claude/<project-id>/` (Claude Code's settings, history and onboarding state for this project only) | 0700 | Yes, as `CLAUDE_CONFIG_DIR` (FR-AUTH-006) |
@@ -273,8 +275,15 @@ The workspace is untrusted (D32, NFR-SEC-008). The change set is built like this
      (verified on git 2.43, T0.6);
    - a temporary index file outside the workspace.
 
-   Steps: `read-tree HEAD`, `add -A`, then
-   `diff --cached --binary --no-ext-diff --no-textconv --full-index HEAD`.
+   Steps (T5.1; the spike used `add -A`, which one nested repository can break):
+   - `read-tree HEAD`, then `update-index` with an explicit list: deleted paths first, then every
+     file of the scan that git does not ignore;
+   - every item of the scan must end up staged, ignored or refused, so nothing is dropped
+     silently;
+   - `write-tree` stores the result in the baseline's object store. The tree ID names the reviewed
+     content: the summary, the diff and the patch
+     (`diff --binary --full-index --no-renames HEAD <tree>`) all come from it, never again from
+     the workspace.
 3. Classify each change:
    - added, changed, deleted or renamed;
    - mode change;
@@ -306,8 +315,8 @@ leave everything unchanged, and keep the workspace (FR-APP-010).
 3. The patch applies cleanly to the original: a dry-run check with hardened git (FR-APP-004).
 4. Other original files that changed since the session started produce a warning only
    (FR-APP-005).
-5. The user sees the summary and approves (FR-APP-001, D39). The patch was built before the
-   summary and is not built again, so what was approved is what is applied.
+5. The user sees the summary and approves (FR-APP-001, D39). The patch comes from the same stored
+   tree as the summary (§ 7), so what was approved is what is applied.
 6. Steps 2 and 3 run again, right before writing, because the original may have changed while the
    prompt waited.
 7. Back up every touched original file into `apply/`, and write the journal (FR-APP-006).

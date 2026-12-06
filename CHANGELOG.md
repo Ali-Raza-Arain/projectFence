@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The change set builder (T5.1), used by `run` to count the changed files. It reads the workspace
+  without running or following anything in it, names ignored files as left out, and finds what
+  apply will refuse. A session now keeps the policy it started with. Sessions made before this
+  change have none, so apply will refuse them.
 - The audit log notes a session that a later command had to recover (`session.recovered`).
 - Sandbox and escape tests on the real runtime (T4.8): host files, the original project, the
   environment, the audit log, privileges, limits, SIGKILL at each stage, and every way a session

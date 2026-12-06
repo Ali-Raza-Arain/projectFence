@@ -194,6 +194,8 @@ not know.
 | A file copied through `include`, changed by the agent | Shown: it is in the baseline, so ignore rules do not hide it | Applied after approval |
 | A git repository the agent created in a subfolder | Warning that names the folder | Refused: git does not reliably show what is inside |
 | A device, FIFO or socket | Warning | Refused |
+| A file that cannot be read, or a path that git cannot store (such as `.GIT/x`) | Warning | Refused: it would be missing from the change set (T5.1) |
+| A symlink that leads outside the project, also by way of other symlinks, or that loops | Warning | Refused |
 
 A repository or special file inside an ignored folder (a package in `node_modules/`) is left out
 with that folder, so it is not a refusal.
