@@ -14,6 +14,8 @@ terminal (FR-SBX-009, owner decision 2026-12-14, T4.1). It stays in ProjectFence
 group, so the terminal's keystrokes and Ctrl+C reach it, and it has no timeout: ``wait`` returns
 when it ends. The environment rule is the same.
 
+``page`` is the second exception: it feeds text to the user's pager (T5.2).
+
 ``tests/unit/test_no_shell.py`` fails the build if any other module starts a program.
 """
 
@@ -22,6 +24,7 @@ import os
 import shutil
 import signal
 import subprocess
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -182,6 +185,46 @@ def run_attached(
         close_fds=True,
     )
     return Attached(proc)
+
+
+def page(args: Sequence[str], data: bytes, *, env: Mapping[str, str] | None = None) -> None:
+    """Show ``data`` in a pager on the user's terminal, and wait until it ends (T5.2).
+
+    ``data`` is its stdin; the pager reads the keyboard from the terminal itself. While it runs,
+    Ctrl+C is its own key (``less`` stops a search with it), so this process ignores SIGINT. Any
+    other interruption ends the pager first, gently, so it can restore the terminal.
+    """
+    argv = _check_args(args)
+    environment = {**BASE_ENV, **(env or {})}
+    executable = shutil.which(argv[0], path=environment.get("PATH", ""))
+    if executable is None:
+        raise ProjectFenceError(
+            "the pager was not found", "set PAGER to a program on PATH", Category.ENVIRONMENT
+        )
+    main_thread = threading.current_thread() is threading.main_thread()
+    proc = subprocess.Popen(  # the third allowed call: stdout stays on the terminal
+        argv,
+        executable=executable,
+        stdin=subprocess.PIPE,
+        env=environment,
+        shell=False,
+        close_fds=True,
+    )
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN) if main_thread else None
+    try:
+        with contextlib.suppress(BrokenPipeError):  # the user quit before reading everything
+            proc.communicate(input=data)
+    except BaseException:
+        proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        raise
+    finally:
+        if main_thread:
+            signal.signal(signal.SIGINT, previous)
 
 
 def _kill_group(proc: "subprocess.Popen[bytes]") -> None:

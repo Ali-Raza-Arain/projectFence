@@ -37,7 +37,17 @@ __all__ = ["EVENTS", "REDACTED", "SECRET_NAME", "AuditLog", "log_path"]
 # A field type is a name, or a set of allowed strings.
 type FieldType = str | frozenset[str]
 
-_COUNTS = ("added", "changed", "deleted", "renamed", "binary", "host_code", "refused")
+_COUNTS = (
+    "added",
+    "changed",
+    "deleted",
+    "renamed",
+    "binary",
+    "host_code",
+    "refused",
+    "lines_added",
+    "lines_deleted",
+)
 
 # SESSION_SPEC § 6.2. A name ending in "?" is optional.
 EVENTS: dict[str, dict[str, FieldType]] = {

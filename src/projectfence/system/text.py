@@ -21,12 +21,15 @@ import unicodedata
 UNSAFE_CATEGORIES = frozenset({"Cc", "Cf", "Cn", "Cs", "Zl", "Zp"})
 
 
-def escape_untrusted(text: str, *, keep_newlines: bool = False, keep_tabs: bool = False) -> str:
-    """Return ``text`` with every terminal-active character escaped (see the module docstring)."""
+def escape_untrusted(
+    text: str, *, keep_newlines: bool = False, keep_tabs: bool = False, keep_backslash: bool = False
+) -> str:
+    """Return ``text`` with every terminal-active character escaped (see the module docstring).
+    ``keep_backslash`` is only for a diff, whose caller names the files that hold escapes."""
     out = []
     for ch in text:
         if ch == "\\":
-            out.append("\\\\")
+            out.append(ch if keep_backslash else "\\\\")
         elif (ch == "\n" and keep_newlines) or (ch == "\t" and keep_tabs):
             out.append(ch)
         elif unicodedata.category(ch) in UNSAFE_CATEGORIES:

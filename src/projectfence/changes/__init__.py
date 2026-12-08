@@ -9,6 +9,7 @@ from projectfence.changes.build import (
     change_set,
     patch,
 )
+from projectfence.changes.diff import Diff, readable
 from projectfence.changes.protected import (
     Protected,
     Refused,
@@ -20,6 +21,7 @@ __all__ = [
     "Change",
     "ChangeKind",
     "ChangeSet",
+    "Diff",
     "Protected",
     "Refusal",
     "Refused",
@@ -27,5 +29,6 @@ __all__ = [
     "change_set",
     "patch",
     "read_session_policy",
+    "readable",
     "write_session_policy",
 ]

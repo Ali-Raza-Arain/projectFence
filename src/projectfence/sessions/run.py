@@ -28,7 +28,7 @@ from typing import Protocol
 
 from projectfence import __version__, auth
 from projectfence.audit import AuditLog, log_path
-from projectfence.changes import change_set, write_session_policy
+from projectfence.changes import ChangeSet, change_set, write_session_policy
 from projectfence.envcheck import Check, Status, machine_checks
 from projectfence.errors import Category, ProjectFenceError
 from projectfence.policy import Policy, load
@@ -207,10 +207,13 @@ def run_session(
             podman.stop(sandbox)
             gateway.stop()
         finally:
-            changed = _safe_count(session_dir, root)
+            built = _safe_changes(session_dir, root)
+            changed = -1 if built is None else len(built.changes)
             record = record.moved_to(State.ENDED)
             records.write(environ, _with_changes(record, changed, version))
             audit.write("sandbox.ended", how=how, code=code)
+            if built is not None:
+                audit.write("changes.summary", **built.counts())
     return Ended(
         session_id,
         changed,
@@ -225,11 +228,11 @@ def _with_changes(record: Record, changed: int, version: str) -> Record:
     return replace(record, changed_files=changed, claude_version=version)
 
 
-def _safe_count(session_dir: Path, root: Path) -> int:
+def _safe_changes(session_dir: Path, root: Path) -> ChangeSet | None:
     try:
-        return len(change_set(session_dir, root).changes)
+        return change_set(session_dir, root)
     except (ProjectFenceError, OSError):
-        return -1
+        return None
 
 
 def _fail(environ: Mapping[str, str], record: Record) -> None:

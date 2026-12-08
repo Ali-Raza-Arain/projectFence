@@ -34,6 +34,7 @@ HARDENED_CONFIG: tuple[str, ...] = (
     "core.fsmonitor=false",
     "core.attributesFile=/dev/null",
     "core.pager=cat",
+    "core.quotePath=false",  # readable names in a diff; control characters stay quoted
     "core.autocrlf=false",
     "gc.auto=0",
     "maintenance.auto=false",

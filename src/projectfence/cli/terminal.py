@@ -44,7 +44,7 @@ def confirm(
         return True
     stdin = sys.stdin if stdin is None else stdin
     stderr = sys.stderr if stderr is None else stderr
-    if stdin is None or not _is_terminal(stdin):
+    if stdin is None or not is_terminal(stdin):
         fix = "run the command in a terminal"
         if yes_flag:
             fix += f", or pass {yes_flag}"
@@ -62,7 +62,8 @@ def confirm(
     return answer.strip().lower() in YES_ANSWERS
 
 
-def _is_terminal(stream: TextIO) -> bool:
+def is_terminal(stream: TextIO) -> bool:
+    """A closed or broken stream is not a terminal."""
     try:
         return stream.isatty()
     except (OSError, ValueError):

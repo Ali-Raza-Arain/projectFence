@@ -23,7 +23,7 @@ import contextlib
 import os
 import tempfile
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
@@ -63,6 +63,7 @@ class Change:
     size: int = 0  # bytes of the new content, or of the old one when deleted
     target: str | None = None  # the new target, for a symlink
     host_code: str | None = None  # why it deserves a closer look (SESSION_SPEC § 5)
+    blob: str = field(default="", compare=False)  # the git object of that content
 
     @property
     def mode_changed(self) -> bool:
@@ -91,6 +92,20 @@ class ChangeSet:
     @property
     def lines_deleted(self) -> int:
         return sum(change.lines_deleted for change in self.changes)
+
+    def counts(self) -> dict[str, int]:
+        """The fields of the audit event ``changes.summary`` (SESSION_SPEC § 6.2): no names."""
+        kinds = {kind.value: 0 for kind in ChangeKind}
+        for change in self.changes:
+            kinds[change.kind.value] += 1
+        return {
+            **kinds,
+            "binary": sum(change.binary for change in self.changes),
+            "host_code": sum(change.host_code is not None for change in self.changes),
+            "refused": len(self.refusals),
+            "lines_added": self.lines_added,
+            "lines_deleted": self.lines_deleted,
+        }
 
 
 def _text(data: bytes) -> str:
@@ -263,7 +278,7 @@ def _classify(session_dir: Path, tree: str, links: dict[str, str]) -> list[Chang
 
     sizes = _sizes(session_dir, [blob for _, _, blob, _, _ in raw])
     changes = []
-    for (old_mode, new_mode, _, old_path, path), size in zip(raw, sizes, strict=True):
+    for (old_mode, new_mode, blob, old_path, path), size in zip(raw, sizes, strict=True):
         added, deleted = counts[path]
         if old_path is not None:
             kind = ChangeKind.RENAMED
@@ -287,6 +302,7 @@ def _classify(session_dir: Path, tree: str, links: dict[str, str]) -> list[Chang
                 size=size,
                 target=links.get(path),
                 host_code=hostcode.why(path) or (hostcode.why(old_path) if old_path else None),
+                blob=blob,
             )
         )
     return sorted(changes, key=lambda change: os.fsencode(change.path))
