@@ -114,3 +114,8 @@ def test_one_line_is_the_same_rule() -> None:
     text = ESC + "[1m" + LF + TAB + CR + RLO + BS + chr(0xDCFF)
     assert one_line(text) == escape_untrusted(text)
     assert LF not in one_line(text) and TAB not in one_line(text)
+
+
+def test_a_diff_may_keep_backslashes_but_nothing_else() -> None:
+    # Covers: FR-REV-007 (owner decision 2026-12-19, T5.2)
+    assert escape_untrusted("a\\n\x1b\n", keep_backslash=True) == "a\\n\\x1b\\n"

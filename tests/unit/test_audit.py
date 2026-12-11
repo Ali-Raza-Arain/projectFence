@@ -47,7 +47,11 @@ SAMPLES: dict[str, dict[str, Any]] = {
     },
     "sandbox.ended": {"how": "signal", "code": 143},
     "changes.summary": dict.fromkeys(
-        ("added", "changed", "deleted", "renamed", "binary", "host_code", "refused"), 1
+        (
+            *("added", "changed", "deleted", "renamed", "binary", "host_code", "refused"),
+            *("lines_added", "lines_deleted"),
+        ),
+        1,
     ),
     "apply.refused": {"reasons": [{"path": ".projectfence.yaml", "reason": "policy_file"}]},
     "apply.done": {"files": 3},

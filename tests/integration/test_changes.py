@@ -13,19 +13,16 @@ import pytest
 from projectfence.changes import (
     Change,
     ChangeKind,
-    ChangeSet,
     Refused,
-    change_set,
     patch,
-    write_session_policy,
 )
 from projectfence.errors import ProjectFenceError
 from projectfence.policy import FILE_NAME, Policy
 from projectfence.project import inspect
 from projectfence.system.git import git
 from projectfence.system.tracker import TRACKER
-from projectfence.workspace import create_repositories, create_workspace, make_plan
-from support.repos import IDENTITY, build_sample, commit, new_repo
+from support.repos import build_sample
+from support.workspaces import Session, sample_project
 
 
 @pytest.fixture(autouse=True)
@@ -34,49 +31,14 @@ def clean_tracker() -> Iterator[None]:
     TRACKER.teardown()
 
 
-class Session:
-    """A prepared session: the project, the session folder and the workspace."""
-
-    def __init__(self, root: Path, tmp_path: Path, policy: Policy | None = None) -> None:
-        environ = {"XDG_DATA_HOME": str(tmp_path / "data"), "HOME": str(tmp_path / "home")}
-        policy = policy or Policy()
-        plan = make_plan(inspect(root), policy)
-        made = create_workspace(plan, environ, "abc123")
-        create_repositories(made.session_dir)
-        write_session_policy(made.session_dir, policy, plan.project.submodules)
-        self.root, self.dir, self.ws = root, made.session_dir, made.path
-
-    def build(self) -> ChangeSet:
-        return change_set(self.dir, self.root)
-
-    def changes(self) -> dict[str, Change]:
-        return {change.path: change for change in self.build().changes}
-
-    def refusals(self) -> dict[str, Refused]:
-        return {refusal.path: refusal.reason for refusal in self.build().refusals}
-
-    def agent_git(self, args: list[str], cwd: Path | None = None) -> None:
-        git([*IDENTITY, *args], cwd=cwd or self.ws)
-
-
-def _project(tmp_path: Path) -> Path:
-    repo = new_repo(tmp_path / "orig")
-    (repo / "src").mkdir()
-    (repo / "src/app.py").write_text("".join(f"line {i}\n" for i in range(20)))
-    (repo / "a.txt").write_text("one\ntwo\n")
-    (repo / "gone.txt").write_text("bye\n")
-    (repo / "run.sh").write_text("#!/bin/sh\n")
-    (repo / "logo.bin").write_bytes(b"\0\1\2")
-    (repo / "link").symlink_to("a.txt")
-    (repo / ".gitignore").write_text("out/\n*.log\n")
-    git(["add", "-A"], cwd=repo)
-    commit(repo, "start")
-    return repo
+def _session(root: Path, tmp_path: Path, policy: Policy | None = None) -> Session:
+    environ = {"XDG_DATA_HOME": str(tmp_path / "data"), "HOME": str(tmp_path / "home")}
+    return Session(root, environ, policy)
 
 
 @pytest.fixture
 def session(tmp_path: Path) -> Session:
-    return Session(_project(tmp_path), tmp_path)
+    return _session(sample_project(tmp_path), tmp_path)
 
 
 def _snapshot(root: Path) -> dict[str, tuple[int, int, bytes]]:
@@ -303,13 +265,13 @@ def test_links_are_resolved_through_other_links(session: Session) -> None:
 
 def test_an_old_link_that_a_change_turns_outside_is_refused(tmp_path: Path) -> None:
     # Covers: FR-APP-012
-    repo = _project(tmp_path)
+    repo = sample_project(tmp_path)
     (repo / "x/y").mkdir(parents=True)
     (repo / "x/y/f").write_text("f\n")
     (repo / "d").symlink_to("x/y")
     (repo / "old").symlink_to("d/../y/f")
     (repo / "x/odd").symlink_to("../src/../a.txt")
-    session = Session(repo, tmp_path)
+    session = _session(repo, tmp_path)
     (session.ws / "a.txt").write_text("x\n")
     assert session.refusals() == {}
     (session.ws / "d").unlink()
@@ -398,10 +360,10 @@ def test_a_new_ignore_rule_names_files_but_hides_no_change(session: Session) -> 
 
 def test_an_included_file_is_part_of_the_change_set(tmp_path: Path) -> None:
     # Covers: FR-REV-001
-    repo = _project(tmp_path)
+    repo = sample_project(tmp_path)
     (repo / "out").mkdir()
     (repo / "out/kept").write_text("k\n")
-    session = Session(repo, tmp_path, replace(Policy(), include=("out/kept",)))
+    session = _session(repo, tmp_path, replace(Policy(), include=("out/kept",)))
     (session.ws / "out/kept").write_text("changed\n")
     (session.ws / "out/other").write_text("o\n")
     built = session.build()
@@ -415,7 +377,7 @@ def test_an_included_file_is_part_of_the_change_set(tmp_path: Path) -> None:
 def test_protected_paths_are_refused(tmp_path: Path) -> None:
     # Covers: FR-REV-005, FR-POL-010, TH-07, TH-08, D38
     root = build_sample(tmp_path / "s")
-    session = Session(root, tmp_path, replace(Policy(), read_only=("locked/", "*.lock")))
+    session = _session(root, tmp_path, replace(Policy(), read_only=("locked/", "*.lock")))
     sub = inspect(root).submodules[0]
     (session.ws / FILE_NAME).write_text("version: 1\n")
     (session.ws / "sub-dir").mkdir()
@@ -436,7 +398,7 @@ def test_protected_paths_are_refused(tmp_path: Path) -> None:
 
 def test_moving_a_protected_file_away_is_refused(tmp_path: Path) -> None:
     # Covers: FR-REV-005, TH-07
-    session = Session(_project(tmp_path), tmp_path, replace(Policy(), read_only=("src/",)))
+    session = _session(sample_project(tmp_path), tmp_path, replace(Policy(), read_only=("src/",)))
     (session.ws / "src").chmod(0o700)
     (session.ws / "src/app.py").rename(session.ws / "app.py")
     assert session.refusals() == {"src/app.py": Refused.READ_ONLY}
@@ -444,8 +406,8 @@ def test_moving_a_protected_file_away_is_refused(tmp_path: Path) -> None:
 
 def test_the_old_and_the_current_policy_both_count(tmp_path: Path) -> None:
     # Covers: FR-APP-002, TH-08
-    root = _project(tmp_path)
-    session = Session(root, tmp_path, replace(Policy(), read_only=("a.txt",)))
+    root = sample_project(tmp_path)
+    session = _session(root, tmp_path, replace(Policy(), read_only=("a.txt",)))
     (session.ws / "a.txt").chmod(0o600)
     (session.ws / "a.txt").write_text("x\n")
     (session.ws / "run.sh").write_text("x\n")
@@ -511,9 +473,9 @@ def test_host_code_files_are_highlighted_with_a_reason(session: Session) -> None
 
 def test_moving_a_host_code_file_away_is_highlighted(tmp_path: Path) -> None:
     # Covers: FR-REV-004
-    repo = _project(tmp_path)
+    repo = sample_project(tmp_path)
     (repo / ".envrc").write_text("export A=1\nexport B=2\n")
-    session = Session(repo, tmp_path)
+    session = _session(repo, tmp_path)
     (session.ws / ".envrc").rename(session.ws / "old-envrc")
     change = session.changes()["old-envrc"]
     assert change.kind is ChangeKind.RENAMED and change.host_code
