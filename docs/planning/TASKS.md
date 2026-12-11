@@ -580,7 +580,7 @@ Owner decisions for this milestone: 2026-12-19, recorded in the specs each task 
   - neither the workspace nor the original changes;
   - 50,000 files are measured against NFR-PERF-002.
 
-### [ ] T5.2 `review`
+### [x] T5.2 `review`
 - **Depends:** T5.1 · **Covers:** FR-REV-003, FR-REV-005, FR-REV-006, FR-REV-007
 - **Files:** `src/projectfence/cli/`, tests
 - **Do:** CLI_SPEC § 3.5, finding the session from `[id]` (CLI_SPEC § 1), and the

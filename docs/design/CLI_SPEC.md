@@ -47,6 +47,9 @@ escaping rule (FR-REV-007). It escapes:
   to the terminal raw.
 
 A backslash is escaped as well, so an escaped character can never be confused with literal text.
+The one exception is the text of a diff: a backslash stays as it is there, so code reads normally,
+and the summary names the files whose added lines hold escaped characters (owner decision
+2026-12-19).
 Multi-line output, such as a diff, keeps its newlines and tabs. The `error:` and `fix:` lines
 escape those too, so each message stays exactly two lines.
 
@@ -228,17 +231,30 @@ read.
 
 Shows the session's change set (FR-REV-*). It changes nothing (FR-REV-003).
 
-1. Summary: files added, changed, deleted and renamed, and lines added and removed (FR-REV-006).
-2. Highlighted host-code files (FR-REV-004).
-3. Warnings for anything apply will refuse (FR-REV-005), and the ignored files that are left out
-   (SESSION_SPEC § 7).
-4. The full diff in the pager (FR-REV-001, FR-REV-002). Binary files are shown as
-   `binary, <size>`. Symlinks are shown as `link -> <target>`.
+1. Summary: the session and its project, the number of files, and lines added and removed
+   (FR-REV-006). Then one line per file: added, changed, deleted or renamed (`old => new`), with
+   its line counts, `binary, <size>` or `link -> <target>`, and any change to the executable bit.
+2. Highlighted host-code files, each with its reason (FR-REV-004).
+3. Warnings: files whose added lines hold invisible or control characters, and anything apply will
+   refuse, with the reason (FR-REV-005). Then the files left out because git ignores them
+   (SESSION_SPEC § 7): the first 20, and how many more.
+4. The full diff (FR-REV-001, FR-REV-002). Binary files are shown as `binary, <size>`. Symlinks
+   are shown as `link -> <target>`.
 
-With `--stat`, only parts 1 to 3 are shown. `PAGER` is split into arguments and run without a
-shell.
+Parts 2 and 3 come after the list of files, so a long list cannot push them off the screen (owner
+decision 2026-12-19). With `--stat`, only parts 1 to 3 are shown.
 
-Exit codes: 0; 4 if there is no such session; 7 if the session is still running.
+**Pager.** When stdout is a terminal, parts 1 to 3 are printed, and then the pager opens with
+everything. After it closes, the summary is still on the terminal. Otherwise all of it goes to
+stdout, without a pager or color. `PAGER` is split into arguments and run without a shell, with a
+small environment (`PATH`, `HOME`, `TERM`, `LESS`). If it cannot be started, a warning is printed
+and the diff goes to stdout. An empty `PAGER` means no pager.
+
+**Log.** Each review writes `changes.summary` to the session's audit log. If the log cannot be
+written, a warning is printed and the review goes on.
+
+Exit codes: 0; 4 if there is no such session; 7 if the session is still starting or running, or if
+its sandbox could not be removed yet.
 
 ### 3.6 `apply [id] [--restore]`
 

@@ -32,7 +32,7 @@ tracked in the roadmap and the task list.
 | F-07 | Claude login | M4 | Done (T4.3, T4.5) | FR-AUTH-001 – 006 | Subscription login or API key. Credentials are kept in one private file; each project has its own Claude config. The host's `~/.claude` is never touched |
 | F-08 | Network allowlist | M3 | Done (T3.1 – T3.5, in `run` T4.5) | FR-NET-001 – 008 | Only the Anthropic API and listed domains are reachable. No direct-IP, host or local-network access. Every attempt is logged. Fails closed |
 | F-09 | Session lifecycle | M4 | Done (T4.4 – T4.6, T4.8) | FR-SES-001 – 008 | One command starts a session. The sandbox is always removed at the end, and leftovers are removed by the next command. The workspace is kept. Sessions can be listed |
-| F-10 | Change review | M5 | In progress (change set builder T5.1; `review` in T5.2) | FR-REV-001 – 007 | Shows every change since the baseline. Highlights host-code files. Warns about changes that apply will refuse. Read-only |
+| F-10 | Change review | M5 | Done (T5.1, T5.2); milestone review pending | FR-REV-001 – 007 | Shows every change since the baseline. Highlights host-code files. Warns about changes that apply will refuse. Read-only |
 | F-11 | Apply with checks | M5 | Planned | FR-APP-001 – 012 | Applies only on approval, and only to a fresh, allowed change set. Backs up the touched files first and restores them on failure. Never commits. Removes the workspace afterwards |
 | F-12 | Discard | M5 | Planned | FR-DIS-001 – 003 | Asks first, then deletes only that session's workspace. Logged |
 | F-13 | Session audit log | M1, M6 | Partial | FR-AUD-001 – 005 | One local log per session in the XDG state folder. Contains no secrets. Kept after apply or discard |

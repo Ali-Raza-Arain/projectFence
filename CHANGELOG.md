@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `projectfence review [id] [--stat]` (T5.2): a summary of every changed file, the files that can
+  run code later, what apply will refuse and what is left out, then the full diff in your pager.
+  Nothing from the workspace reaches the terminal unescaped, and files with invisible characters
+  are named.
+- The audit log records the size of the change set, with line counts, when a session ends and at
+  every review.
 - The change set builder (T5.1), used by `run` to count the changed files. It reads the workspace
   without running or following anything in it, names ignored files as left out, and finds what
   apply will refuse. A session now keeps the policy it started with. Sessions made before this
