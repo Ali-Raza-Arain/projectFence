@@ -591,16 +591,16 @@ Owner decisions for this milestone: 2026-12-19, recorded in the specs each task 
   - a running session is exit 7, and an unknown or ambiguous ID is exit 4;
   - the pager runs without a shell.
 
-### [ ] T5.3 Apply checks
+### [x] T5.3 Apply checks
 - **Depends:** T5.1
 - **Covers:** FR-APP-002, FR-APP-003, FR-APP-004, FR-APP-005, FR-APP-009, FR-APP-010, FR-APP-012
 - **Files:** `src/projectfence/apply/`, tests
 - **Do:** architecture § 8 steps 1 to 4, as functions that only read and return every refusal. The
-  freshness check and the dry run can run a second time (step 6).
+  checks can all run a second time (step 6).
 - **Acceptance:**
   - each check refuses its own bad change set, and names each file and the reason;
   - the session's policy and the current one both count, and an invalid current policy refuses;
-  - a git crash is a refusal;
+  - a file, folder or symlink in the way of a new file is a refusal;
   - an unrelated change in the original gives only a warning;
   - the original is unchanged, byte for byte, after every refusal.
 

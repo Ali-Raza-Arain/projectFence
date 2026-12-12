@@ -28,14 +28,24 @@ Use option 3.
 - **Before anything is written:**
   - path checks: read-only, excluded, policy file, inside the root, symlink targets;
   - freshness against the fingerprints (D17);
-  - a dry-run apply.
+  - a dry-run apply (replaced, see the amendment below).
 - **Then:**
   - an interactive approval, with no `--yes` (D39);
-  - the freshness check and the dry run again, right before writing;
+  - every check again, right before writing;
   - a backup of the touched files and a journal (D28);
   - the apply to the working tree, with no commit and no staging (D30);
   - a restore on failure.
 - **On success,** remove the workspace (D25).
+- **Amended 2026-12-19 (T5.3, owner decision):** ProjectFence writes the files itself, and
+  `git apply` is not used. There is no separate dry run.
+  - Why: a probe with temporary test projects (T5.3) showed that `git apply` converts
+    content by the project's `.gitattributes`. With line-ending or `ident` attributes it wrote
+    bytes that differ from the reviewed ones. With a filter such as Git LFS it refused a correct
+    change.
+  - How: the new content comes from the reviewed git tree, byte for byte. Each file is written to a
+    temporary file and renamed into place, and keeps its permissions.
+  - What replaces the dry run: the freshness check proves that the original equals the baseline
+    wherever the change set touches it, and every new path must be free. So the change set fits.
 
 ## Consequences
 - A refused apply never touches the original, and the workspace is kept.

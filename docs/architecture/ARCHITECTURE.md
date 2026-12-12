@@ -281,9 +281,8 @@ The workspace is untrusted (D32, NFR-SEC-008). The change set is built like this
    - every item of the scan must end up staged, ignored or refused, so nothing is dropped
      silently;
    - `write-tree` stores the result in the baseline's object store. The tree ID names the reviewed
-     content: the summary, the diff and the patch
-     (`diff --binary --full-index --no-renames HEAD <tree>`) all come from it, never again from
-     the workspace.
+     content: the summary, the diff and what apply writes all come from it, never again from the
+     workspace.
 3. Classify each change:
    - added, changed, deleted or renamed;
    - mode change;
@@ -292,11 +291,11 @@ The workspace is untrusted (D32, NFR-SEC-008). The change set is built like this
    - a host-code file (the session spec has the list);
    - a refused path: read-only, excluded, or the policy file;
    - a symlink pointing outside the project.
-4. Produce a summary, a readable diff, and the binary patch that apply uses.
+4. Produce a summary, a readable diff, and the exact new content that apply writes.
 
 New files that the workspace's `.gitignore` ignores are left out and named. Paths are checked
 against the session's policy and the current one (session spec § 7). Renames are found for display
-only; the patch holds a deletion and an addition.
+only; for apply, a rename is a deletion and an addition.
 
 Review (FR-REV-*) only reads this result. It never changes the workspace.
 
@@ -308,19 +307,26 @@ leave everything unchanged, and keep the workspace (FR-APP-010).
 1. Path checks:
    - no read-only path (including submodule content, D38), no excluded path, no policy file
      (FR-APP-002);
-   - every path resolves inside the project root (FR-APP-009);
-   - no symlink target outside the project (FR-APP-012).
+   - every path stays inside the project root, and no parent folder is a symlink in the original,
+     wherever it leads (FR-APP-009);
+   - no symlink target outside the project, also when resolved through links that only the
+     original has (FR-APP-012).
 2. Freshness: each touched original file still matches its fingerprint, and each added path is
    still absent (FR-APP-003).
-3. The patch applies cleanly to the original: a dry-run check with hardened git (FR-APP-004).
+3. Every change fits the original (FR-APP-004). Freshness proves it for files that exist. A new
+   path may replace a file or folder only if this change set removes everything there. There is
+   no `git apply`: it converts content by the project's `.gitattributes`, so it can write
+   something else than what was reviewed (ADR-0005, amended 2026-12-19).
 4. Other original files that changed since the session started produce a warning only
-   (FR-APP-005).
-5. The user sees the summary and approves (FR-APP-001, D39). The patch comes from the same stored
-   tree as the summary (§ 7), so what was approved is what is applied.
-6. Steps 2 and 3 run again, right before writing, because the original may have changed while the
+   (FR-APP-005): the number and the first 20 names.
+5. The user sees the summary and approves (FR-APP-001, D39). The new content comes from the same
+   stored tree as the summary (§ 7), so what was approved is what is applied.
+6. Steps 1 to 3 run again, right before writing, because the original may have changed while the
    prompt waited.
 7. Back up every touched original file into `apply/`, and write the journal (FR-APP-006).
-8. Apply the patch to the working tree. No commit, no staging (FR-APP-008).
+8. Write the new content to the working tree, byte for byte: a temporary file in the same folder,
+   then a rename. Existing files keep their permissions, apart from a reviewed change to the
+   executable bit. No commit, no staging (FR-APP-008).
 9. If a write fails, restore from the backup and report it. On success, remove the journal, the
    backup and the workspace, and log the outcome (FR-APP-011).
 
@@ -358,8 +364,7 @@ Implemented in T1.5: `system/run.py` and `system/git.py`.
     other files.
 - **Repository attributes.** For a workspace, `neutralize_attributes=True` sets
   `GIT_ATTR_SOURCE` to the empty tree. It is refused for `git apply`, which crashes on git 2.43
-  when the variable is set (T0.6). Apply runs in the trusted original, whose own attributes and
-  filters are wanted (security model § 4, item 7).
+  when the variable is set (T0.6). ProjectFence does not use `git apply` (§ 8).
 - **Git never runs inside a workspace without ProjectFence's own `--git-dir`.** The workspace's
   `.git` is never used (ADR-0004).
 - **File names** reach git after `--` (`with_paths`) or NUL-separated (`nul_separated`), never

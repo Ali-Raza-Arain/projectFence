@@ -98,7 +98,7 @@ footer{max-width:1240px;margin:0 auto;padding:24px 20px 48px;font-size:14px;opac
 <li>Host → sandbox: workspace, login folder, a few environment variables, the terminal (Podman mounts and environment).</li>
 <li>Sandbox → internet: connections, through the gateway allowlist.</li>
 <li>Workspace → host: changed files, read as untrusted by the change set builder.</li>
-<li>Change set → original: one approved patch, after the apply checks, a backup and a journal.</li>
+<li>Change set → original: one approved change set, after the apply checks, a backup and a journal.</li>
 </ul></div>
 <div><h3>The eight steps</h3><ul>
 <li><b>1 Policy filter:</b> hardened git lists the files; <code>.env</code>, <code>*.pem</code>, <code>*.key</code>, <code>secrets/</code> and the policy file are removed.</li>
@@ -108,7 +108,7 @@ footer{max-width:1240px;margin:0 auto;padding:24px 20px 48px;font-size:14px;opac
 <li><b>5 Network:</b> the relay passes traffic to the gateway, which checks each host name.</li>
 <li><b>6 Change set:</b> the workspace is compared with the baseline.</li>
 <li><b>7 Review:</b> you read the summary and the diff.</li>
-<li><b>8 Apply:</b> checks, a dry run, your yes, a backup, then the write.</li>
+<li><b>8 Apply:</b> checks, your yes, a backup, then the write.</li>
 </ul></div>
 </div>
 <p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 2 (trust boundaries)</a>.</p>
@@ -235,7 +235,7 @@ footer{max-width:1240px;margin:0 auto;padding:24px 20px 48px;font-size:14px;opac
 <li><b>Scan</b> without following links. Skip the agent's <code>.git</code>. Refuse devices, FIFOs and sockets.</li>
 <li><b>Diff</b> against the baseline with git: its own git folder, no system or global config, hooks and external diff off, workspace attributes neutralized, a temporary index outside the workspace.</li>
 <li><b>Classify</b> each change: added, changed, deleted, renamed; mode; binary and size; symlink and target; host-code file; refused path.</li>
-<li><b>Output:</b> a summary, a readable diff and the binary patch apply uses.</li>
+<li><b>Output:</b> a summary, a readable diff and the exact new content that apply writes.</li>
 </ul></div>
 </div>
 <p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 7</a>, <a href="../design/SESSION_SPEC.md">SESSION_SPEC</a>.</p>
@@ -267,7 +267,7 @@ footer{max-width:1240px;margin:0 auto;padding:24px 20px 48px;font-size:14px;opac
 <div><h3>Normal path</h3><ul>
 <li><b>creating → ready → running:</b> setup, then Claude Code runs.</li>
 <li><b>ended:</b> the sandbox is gone; the workspace waits for you.</li>
-<li><b>applying → applied:</b> the patch is written and the workspace is removed. Or <b>discarded</b>: you threw the work away.</li>
+<li><b>applying → applied:</b> the changes are written and the workspace is removed. Or <b>discarded</b>: you threw the work away.</li>
 </ul></div>
 <div><h3>Side paths</h3><ul>
 <li><b>failed:</b> setup did not work; everything is cleaned.</li>
@@ -281,18 +281,18 @@ footer{max-width:1240px;margin:0 auto;padding:24px 20px 48px;font-size:14px;opac
 <section id="apply">
 <h2><small>Picture 11</small>Seven gates before your project changes</h2>
 <p class="short"><b>In short:</b> <code>apply</code> writes only when every gate says yes. Any no stops it with nothing changed. If the write itself fails, the backup is restored.</p>
-<figure><img src="img/11-apply-gates.svg" alt="Apply gates: path checks, freshness, dry run, your yes, check again, backup and journal, write; with refusal, restore and success outcomes."></figure>
+<figure><img src="img/11-apply-gates.svg" alt="Apply gates: path checks, freshness, free paths, your yes, check again, backup and journal, write; with refusal, restore and success outcomes."></figure>
 <div class="detail">
 <div><h3>The gates</h3><ul>
 <li><b>Path checks:</b> no read-only, excluded or policy-file path; every path inside the project; no symlink pointing outside.</li>
 <li><b>Still fresh:</b> each touched file still matches its fingerprint, and each added path is still absent. Other changed files give only a warning.</li>
-<li><b>Dry run:</b> the patch applies cleanly (hardened git).</li>
+<li><b>Free paths:</b> nothing is in the way of a new file, and no folder on its path is a symlink.</li>
 <li><b>Your yes:</b> you see the summary and approve.</li>
-<li><b>Check again:</b> freshness and dry run run again, because the project may have changed while the prompt waited.</li>
+<li><b>Check again:</b> every check runs again, because the project may have changed while the prompt waited.</li>
 </ul></div>
 <div><h3>Writing safely</h3><ul>
 <li><b>Backup:</b> every touched file is copied, and a journal is written.</li>
-<li><b>Write:</b> the patch goes to the working tree only. No commit, no staging: you commit it yourself.</li>
+<li><b>Write:</b> the reviewed content, byte for byte, goes to the working tree only. No commit, no staging: you commit it yourself.</li>
 <li>Success removes the journal, backup and workspace, and logs the outcome.</li>
 <li>A failed write restores the backup. A crash mid-write leaves the journal for <code>apply --restore</code>.</li>
 </ul></div>

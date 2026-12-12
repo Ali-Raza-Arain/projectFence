@@ -145,12 +145,12 @@ commands.
 ### F-C. Review and apply
 1. The developer opens the session's change set and reads it.
 2. The developer starts the apply. ProjectFence checks that:
-   - no file the patch touches changed in the original since the session started;
-   - the patch applies cleanly;
+   - no file the change set touches changed in the original since the session started;
+   - nothing is in the way of a new file;
    - no read-only path is changed.
 3. ProjectFence shows the summary, and the developer approves.
 4. ProjectFence repeats the freshness check right before writing, backs up the touched files and
-   applies the patch.
+   writes the changes.
 5. The developer reviews the result in their own git.
 6. The session's workspace is removed (D25).
 

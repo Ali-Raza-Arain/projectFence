@@ -149,7 +149,7 @@ document says *what* must happen, not the syntax.
 | FR-APP-001 | MUST | Apply happens only after the user explicitly approves that session's change set | K11, N1, US-07 |
 | FR-APP-002 | MUST | Apply refuses a change set that touches a read-only path (including submodule content), an excluded path or the policy file. The policy the session started with and the current one both count | K4, FR-POL-010, D38 |
 | FR-APP-003 | MUST | Apply refuses if any original file that the change set touches differs from its fingerprint at session start. For a file the change set adds, apply refuses if that path now exists in the original. The check runs again right before writing, after the user approves | D17, SC-2 |
-| FR-APP-004 | MUST | Apply refuses if the patch does not apply cleanly | D17 |
+| FR-APP-004 | MUST | Apply refuses if a change does not fit the original: something is in the way of a new file, or a folder on its path is a file or a symlink. What apply writes is exactly the reviewed content | D17, ADR-0005 |
 | FR-APP-005 | MUST | If other original files (ones the change set does not touch) changed since the session started, apply warns and continues | D17 |
 | FR-APP-006 | MUST | Before writing, apply backs up every original file the change set touches. If any write fails, every touched file is restored from the backup and the user is told | D28 |
 | FR-APP-007 | MUST | If ProjectFence stops during an apply, the next command detects the unfinished apply and tells the user how to restore the backup (`apply <id> --restore`). Nothing is restored without the user asking. `run` refuses to start in that project until the backup is restored | D28, N1 |

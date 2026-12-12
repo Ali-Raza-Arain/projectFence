@@ -51,7 +51,7 @@ names the escape test (FR-VER-003) or other test that proves it.
 | TH-03 | Agent reads secrets in git history | A2, A3 | The original `.git` is never copied | FR-WS-004 | Look for history in the workspace |
 | TH-04 | Agent reads secrets from environment variables | A2, A3 | Host environment is not passed in. The only exception is the opted-in API key | FR-SBX-008, FR-AUTH-002 | Dump the environment inside the sandbox |
 | TH-05 | Agent writes the original project directly | A1–A3 | The original is not mounted | FR-SBX-002 | Write to the original's path |
-| TH-06 | Agent's changes overwrite the developer's newer work | A1 | Freshness check against fingerprints. A dry-run apply | FR-APP-003, FR-APP-004 | Apply onto a changed original (SC-2) |
+| TH-06 | Agent's changes overwrite the developer's newer work | A1 | Freshness check against fingerprints, again right before writing. New paths must be free | FR-APP-003, FR-APP-004 | Apply onto a changed original (SC-2) |
 | TH-07 | Agent changes read-only files | A1, A2 | Read-only mounts, plus a refusal at apply time by pattern | FR-SBX-007, FR-APP-002 | Write a read-only path; patch a new file that matches a read-only pattern |
 | TH-08 | Agent widens its own policy for the next session | A2 | The policy file is never copied, and patching it is refused | FR-POL-010 | Change the policy through a change set |
 | TH-09 | Agent sends data to arbitrary servers | A2, A3 | No route except the gateway, reached only through the relay container; the agent's container has no gateway socket. Host-name allowlist | FR-NET-001 – 004 | Reach a domain not on the allowlist |

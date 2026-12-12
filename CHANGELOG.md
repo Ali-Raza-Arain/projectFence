@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The checks that come before an apply (T5.3), not yet a command: every touched file must still be
+  what was copied, new paths must be free, nothing may leave the project, and protected paths are
+  refused. Apply will write the reviewed bytes itself instead of using `git apply`, which changes
+  content in projects with line-ending or filter attributes (ADR-0005 amended).
 - `projectfence review [id] [--stat]` (T5.2): a summary of every changed file, the files that can
   run code later, what apply will refuse and what is left out, then the full diff in your pager.
   Nothing from the workspace reaches the terminal unescaped, and files with invisible characters

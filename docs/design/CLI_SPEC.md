@@ -261,14 +261,15 @@ its sandbox could not be removed yet.
 Applies a session's change set to the original project (FR-APP-*). The steps are in
 architecture § 8.
 
-1. Runs every check first: paths, symlinks, freshness, and a dry-run apply. Any failure means a
+1. Runs every check first: paths, symlinks, freshness, and free paths for new files. Any failure means a
    refusal (exit 7). Each refusal names the file and the reason, and the workspace is kept
    (FR-APP-010).
-2. Prints the review summary, the highlights and the ignored files that are left out, then asks:
+2. Prints the review summary, the highlights and the ignored files that are left out, and the number and first 20 names of other
+   project files that changed since the session started (FR-APP-005). Then it asks:
    `Apply <n> changed files to <project>? [y/N]`
    stdin, stdout and stderr must all be terminals, so the summary is seen before the answer. If
    not: exit 2 (owner decision 2026-12-19).
-3. Runs the freshness check and the dry run again, because the original may have changed while
+3. Runs every check again, because the original may have changed while
    the prompt waited. Then it backs up the touched files, applies the change set, and verifies
    the result. On a failure, it restores the backup.
 4. On success, prints the applied files and
