@@ -12,7 +12,7 @@ NFR-SEC-008). The workspace is hostile: it is only read, never followed, run or 
    file, a nested repository, an unreadable file, or a path git did not store. So nothing is
    dropped silently (TH-12).
 4. **Write the tree** into the baseline's object store. ``ChangeSet.tree`` names the exact
-   content, so ``patch`` gives the bytes the user reviewed whatever happens to the workspace
+   content, so ``contents`` gives the bytes the user reviewed whatever happens to the workspace
    later.
 5. **Classify** the difference between the baseline and that tree, and check every path.
 
@@ -23,7 +23,7 @@ import contextlib
 import os
 import tempfile
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 
@@ -39,6 +39,7 @@ from projectfence.workspace.baseline import WORKSPACE, baseline_git
 
 _LINK = "120000"
 _NONE = "000000"
+_BATCH = 64 * 1024 * 1024  # bytes of content read from git at a time
 
 
 class ChangeKind(Enum):
@@ -308,6 +309,24 @@ def _classify(session_dir: Path, tree: str, links: dict[str, str]) -> list[Chang
     return sorted(changes, key=lambda change: os.fsencode(change.path))
 
 
+def _protected(changes: Iterable[Change], policies: Sequence[Protected]) -> dict[str, Refused]:
+    """Every touched path that a policy protects."""
+    found = {}
+    for change in changes:
+        for touched in (change.old_path, change.path):
+            if touched is None:
+                continue
+            reasons = [policy.refuses(touched) for policy in policies]
+            reason = next((item for item in reasons if item is not None), None)
+            if reason is not None:
+                found[touched] = reason
+    return found
+
+
+def _ordered(refusals: dict[str, Refused]) -> tuple[Refusal, ...]:
+    return tuple(Refusal(path, refusals[path]) for path in sorted(refusals, key=os.fsencode))
+
+
 def build(session_dir: Path, policies: Sequence[Protected]) -> ChangeSet:
     """The change set of the session in ``session_dir``, checked against every policy given."""
     folder = Path(tempfile.mkdtemp(prefix="changes-", dir=session_dir))  # 0700
@@ -329,27 +348,13 @@ def build(session_dir: Path, policies: Sequence[Protected]) -> ChangeSet:
             before.get(path) == target and leads_outside(path, before)
         ):
             refusals[path] = Refused.OUTSIDE_LINK
-    for change in changes:
-        for touched in (change.old_path, change.path):
-            if touched is None:
-                continue
-            reasons = [policy.refuses(touched) for policy in policies]
-            reason = next((item for item in reasons if item is not None), None)
-            if reason is not None:
-                refusals[touched] = reason
-    ordered = sorted(refusals, key=os.fsencode)
-    return ChangeSet(
-        tuple(changes),
-        tuple(Refusal(path, refusals[path]) for path in ordered),
-        staged.ignored,
-        staged.tree,
-    )
+    refusals.update(_protected(changes, policies))
+    return ChangeSet(tuple(changes), _ordered(refusals), staged.ignored, staged.tree)
 
 
-def change_set(session_dir: Path, root: Path) -> ChangeSet:
-    """The change set, checked against the session's own policy and the current one of ``root``
-    (owner decision 2026-12-19). A policy that cannot be read is a refusal, not an error, so the
-    changes can still be reviewed. A project that is gone has no current policy."""
+def _policies(session_dir: Path, root: Path) -> tuple[list[Protected], list[Refusal]]:
+    """The session's own policy and the current one of ``root`` (owner decision 2026-12-19). One
+    that cannot be read is a refusal, not an error. A project that is gone has no current policy."""
     policies: list[Protected] = []
     problems: list[Refusal] = []
     submodules: tuple[str, ...] = ()
@@ -364,13 +369,37 @@ def change_set(session_dir: Path, root: Path) -> ChangeSet:
             policies.append(Protected.of(load(root), submodules))
         except (PolicyError, OSError):
             problems.append(Refusal("", Refused.BAD_POLICY))
+    return policies, problems
+
+
+def change_set(session_dir: Path, root: Path) -> ChangeSet:
+    """The change set, checked against both policies, so it can be reviewed even when apply will
+    refuse it."""
+    policies, problems = _policies(session_dir, root)
     built = build(session_dir, policies)
-    return ChangeSet(built.changes, (*problems, *built.refusals), built.ignored, built.tree)
+    return replace(built, refusals=(*problems, *built.refusals))
 
 
-def patch(session_dir: Path, tree: str) -> bytes:
-    """The binary patch from the baseline to ``tree`` (``ChangeSet.tree``). A rename is a deletion
-    and an addition. It holds raw bytes from the workspace: escape it to print (FR-REV-007)."""
-    return baseline_git(
-        session_dir, ["diff", "--binary", "--full-index", "--no-renames", "HEAD", tree, "--"]
-    ).stdout
+def recheck(session_dir: Path, root: Path, built: ChangeSet) -> ChangeSet:
+    """``built`` with the policies read and checked again (architecture § 8 step 6). The workspace
+    is not read again: what was reviewed stays what is applied."""
+    policies, problems = _policies(session_dir, root)
+    refusals = {item.path: item.reason for item in built.refusals if item.path}
+    refusals.update(_protected(built.changes, policies))
+    return replace(built, refusals=(*problems, *_ordered(refusals)))
+
+
+def contents(session_dir: Path, changes: Iterable[Change]) -> Iterator[tuple[Change, bytes]]:
+    """The reviewed new content of each change (for a symlink, its target), read from the
+    baseline's object store, never from the workspace. Deleted files are left out."""
+    batch: list[Change] = []
+    size = 0
+    for change in changes:
+        if change.new_mode is None:
+            continue
+        if batch and size + change.size > _BATCH:
+            yield from zip(batch, _blobs(session_dir, [c.blob for c in batch]), strict=True)
+            batch, size = [], 0
+        batch.append(change)
+        size += change.size
+    yield from zip(batch, _blobs(session_dir, [c.blob for c in batch]), strict=True)

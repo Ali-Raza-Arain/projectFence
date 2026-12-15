@@ -13,6 +13,7 @@ import sys
 from typing import NoReturn
 
 from projectfence import __version__
+from projectfence.cli.apply_command import APPLY
 from projectfence.cli.check_command import CHECK
 from projectfence.cli.crash import describe_exception, write_crash_log
 from projectfence.cli.init_command import INIT
@@ -41,7 +42,7 @@ NOTHING_YET = "In development: no commands are implemented yet."
 HELP_FIX = "run 'projectfence --help' to see the usage"
 
 # The implemented commands, in the order --help lists them.
-COMMANDS: list[Command] = [INIT, CHECK, RUN, LIST, REVIEW, LOGOUT, UPDATE]
+COMMANDS: list[Command] = [INIT, CHECK, RUN, LIST, REVIEW, APPLY, LOGOUT, UPDATE]
 
 
 class _Parser(argparse.ArgumentParser):

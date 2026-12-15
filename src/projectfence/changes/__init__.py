@@ -7,7 +7,8 @@ from projectfence.changes.build import (
     Refusal,
     build,
     change_set,
-    patch,
+    contents,
+    recheck,
 )
 from projectfence.changes.diff import Diff, readable
 from projectfence.changes.protected import (
@@ -27,8 +28,9 @@ __all__ = [
     "Refused",
     "build",
     "change_set",
-    "patch",
+    "contents",
     "read_session_policy",
     "readable",
+    "recheck",
     "write_session_policy",
 ]

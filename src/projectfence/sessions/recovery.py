@@ -11,6 +11,9 @@ For each kept session:
   folder.
 - The gateway's socket folder of a killed session is removed with its sandbox (owner decision
   2026-12-19).
+- ``applied`` with a dead owner: the apply finished but its folder is still there; it is removed.
+- ``applying`` with a dead owner is an interrupted apply: only reported. Nothing is restored
+  without the user asking (FR-APP-007, T5.4).
 - A record that cannot be read is reported and left as is.
 
 Podman is used only for those sessions, never on every command (owner decision 2026-12-14).
@@ -22,7 +25,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from projectfence.audit import AuditLog
-from projectfence.errors import ProjectFenceError
+from projectfence.errors import Category, ProjectFenceError
 from projectfence.gateway.server import remove_leftover
 from projectfence.sandbox import podman
 from projectfence.sessions import records
@@ -47,6 +50,7 @@ class Report:
     cleaned: list[str] = field(default_factory=list)  # failed or stuck setup, removed
     unreadable: list[str] = field(default_factory=list)
     left: list[str] = field(default_factory=list)  # sandbox could not be removed
+    interrupted: list[Record] = field(default_factory=list)  # an apply was cut short
 
 
 def _alive(record: Record) -> bool:
@@ -81,6 +85,11 @@ def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) 
             if setup and not _alive(record):
                 _clean_setup(environ, record, remove)
                 report.cleaned.append(session_id)
+            elif record.state is State.APPLYING and not _alive(record):
+                report.interrupted.append(record)
+            elif record.state is State.APPLIED and not _alive(record):
+                remove_session_folder(environ, session_id)
+                report.cleaned.append(session_id)
             elif record.state is State.RUNNING and not _alive(record):
                 record = record.moved_to(State.STALE)
                 records.write(environ, record)
@@ -100,6 +109,29 @@ def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) 
     return report
 
 
+def interrupted_applies(environ: Mapping[str, str], project_root: str) -> list[Record]:
+    """The sessions of this project whose apply was cut short, newest first. Call it with the
+    project's lock held, or check the owner: a running apply looks the same."""
+    found = []
+    for session_id in records.session_ids(environ):
+        with contextlib.suppress(BadRecord):
+            record = records.read(environ, session_id)
+            if record.state is State.APPLYING and record.project_root == project_root:
+                found.append(record)
+    return sorted(found, key=lambda record: record.created, reverse=True)
+
+
+def refuse_interrupted(environ: Mapping[str, str], project_root: str) -> None:
+    """``run`` may not copy a half-changed project (exit 7, owner decision 2026-12-19)."""
+    for record in interrupted_applies(environ, project_root):
+        raise ProjectFenceError(
+            f"the apply of session {record.id} was interrupted, so this project may be"
+            " half-changed",
+            f"put it back with 'projectfence apply {record.id} --restore', then run again",
+            Category.REFUSED,
+        )
+
+
 def messages(report: Report) -> list[str]:
     """The lines the CLI prints on stderr (owner decision 2026-12-14)."""
     lines = []
@@ -113,6 +145,12 @@ def messages(report: Report) -> list[str]:
             f"warning: session {session_id}: its leftovers could not be removed; "
             "the next command tries again"
         )
+    for record in report.interrupted:
+        lines.append(
+            f"warning: the apply of session {record.id} was interrupted; "
+            f"{record.project_root} may be half-changed"
+        )
+        lines.append(f"  put it back with 'projectfence apply {record.id} --restore'")
     for session_id in report.unreadable:
         lines.append(f"warning: session {session_id}: its record cannot be read; left as is")
     return lines

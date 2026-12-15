@@ -1,7 +1,7 @@
 """What ``run`` does (SESSION_SPEC § 3, CLI_SPEC § 3.3, T4.5).
 
 Recovery (step 2) runs in the CLI before every command. Here, in order:
-3. take the project lock (exit 7);
+3. take the project lock (exit 7); refuse a project with an interrupted apply (exit 7);
 4. load the policy, run the environment checks, ask for approval of a new or changed policy;
 5. inspect the project and show its warnings;
 6. create the session folder and the record (``creating``) *before* copying, so a run killed
@@ -35,7 +35,7 @@ from projectfence.policy import Policy, load
 from projectfence.policy.approval import project_id
 from projectfence.project import find_root, inspect
 from projectfence.sandbox import pin, podman, prerequisites
-from projectfence.sessions import lock, network, records
+from projectfence.sessions import lock, network, records, recovery
 from projectfence.sessions.records import Record, State
 from projectfence.system.text import escape_untrusted
 from projectfence.system.tracker import TRACKER
@@ -111,6 +111,7 @@ def run_session(
     root = find_root(start)
     pid = project_id(root)
     lock.acquire(environ, pid, tracker=tracker)
+    recovery.refuse_interrupted(environ, str(root))
 
     # 4: policy, environment, approval.
     policy = load(root)

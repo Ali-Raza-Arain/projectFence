@@ -125,17 +125,41 @@ def _data_folder(environ: Mapping[str, str]) -> str:
 # --- The session folder ---------------------------------------------------------------------------
 
 
+def _open_up(path: Path) -> None:
+    """Make every folder below ``path`` writable for the user, so that it can be removed. An agent
+    can leave read-only folders (package caches do). A symlink is never followed: ``O_PATH`` with
+    ``O_NOFOLLOW`` holds the folder itself, whatever its mode."""
+    for _, folders, _, dir_fd in os.fwalk(path, follow_symlinks=False):
+        for name in folders:  # symlinks to folders are in here too
+            try:
+                fd = os.open(
+                    name,
+                    os.O_PATH | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_CLOEXEC,
+                    dir_fd=dir_fd,
+                )
+            except NotADirectoryError:
+                continue
+            try:
+                os.chmod(f"/proc/self/fd/{fd}", 0o700)
+            finally:
+                os.close(fd)
+
+
 def _remove_tree(path: Path) -> None:
     """Remove a session folder. Missing is fine (tracker rule). ``rmtree`` never follows links."""
     if not shutil.rmtree.avoids_symlink_attacks:  # pragma: no cover - always true on Linux
         raise OSError(errno.ENOTSUP, "safe removal is not available")
     with contextlib.suppress(FileNotFoundError):
-        shutil.rmtree(path)
+        try:
+            shutil.rmtree(path)
+        except PermissionError:
+            _open_up(path)
+            shutil.rmtree(path)
 
 
 def remove_session_folder(environ: Mapping[str, str], session_id: str) -> None:
-    """Remove a session folder whose session never started an agent (a failed or stuck setup,
-    SESSION_SPEC § 2). Never follows links; missing is fine."""
+    """Remove a session folder: of a setup that never started an agent (SESSION_SPEC § 2), or after
+    an apply (T5.4). Never follows links; missing is fine."""
     if not SESSION_ID.fullmatch(session_id):
         raise ValueError("a session ID is six lowercase letters and digits")
     _remove_tree(data_home(environ) / APP / "sessions" / session_id)

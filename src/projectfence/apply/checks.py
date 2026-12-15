@@ -103,7 +103,8 @@ def removed_paths(changes: Iterable[Change]) -> set[str]:
     }
 
 
-def _is_safe(path: str) -> bool:
+def is_safe(path: str) -> bool:
+    """A normal relative path, with no ``.git`` in it."""
     names = path.split("/")
     return "\0" not in path and not any(
         name in ("", ".", "..") or name.lower() == ".git" for name in names
@@ -189,7 +190,7 @@ def problems(
     for change in built.changes:
         before = old_path(change)
         touched = {change.path} if before is None else {change.path, before}
-        unsafe = [path for path in touched if not _is_safe(path)]
+        unsafe = [path for path in touched if not is_safe(path)]
         if unsafe:
             found.update(dict.fromkeys(unsafe, Blocked.UNSAFE))
             continue

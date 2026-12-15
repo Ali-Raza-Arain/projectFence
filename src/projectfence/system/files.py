@@ -233,6 +233,22 @@ def create_new(root: StrPath, name: str, data: bytes) -> None:
         os.close(dir_fd)
 
 
+@contextlib.contextmanager
+def open_parent(root: StrPath, relpath: str) -> Iterator[tuple[int, str]]:
+    """The folder that holds ``root/relpath``, as a descriptor, and the last name (T5.4). Follows no
+    link on the way. What the caller then does with both stays inside ``root``."""
+    parts = _components(relpath)
+    fd = os.open(root, _DIR_FLAGS)
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield fd, parts[-1]
+    finally:
+        os.close(fd)
+
+
 def open_regular(root: StrPath, relpath: str) -> int:
     """Open the regular file ``root/relpath`` for reading, following no link on the way."""
     parts = _components(relpath)

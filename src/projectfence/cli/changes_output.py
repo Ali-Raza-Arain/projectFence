@@ -55,6 +55,17 @@ def _table(rows: Iterable[tuple[str, str]]) -> list[str]:
     return [f"  {name.ljust(width)}  {text}" for name, text in rows]
 
 
+def ignored_lines(built: ChangeSet) -> list[str]:
+    """The files left out because git ignores them (SESSION_SPEC § 7)."""
+    if not built.ignored:
+        return []
+    lines = ["", "left out because git ignores them (apply never copies them):"]
+    lines += [f"  {one_line(path)}" for path in built.ignored[:MAX_IGNORED]]
+    if len(built.ignored) > MAX_IGNORED:
+        lines.append(f"  +{len(built.ignored) - MAX_IGNORED} more")
+    return lines
+
+
 def summary(session_id: str, project: str, built: ChangeSet, diff: Diff) -> list[str]:
     """The lines of parts 1 to 3 of CLI_SPEC § 3.5. All of them are safe to print."""
     lines = [f"session {session_id} · project {one_line(project)}"]
@@ -88,11 +99,7 @@ def summary(session_id: str, project: str, built: ChangeSet, diff: Diff) -> list
         lines += ["", "warning: apply will refuse this change set:"]
         lines += _table((one_line(r.path), r.reason.value) for r in built.refusals if r.path)
         lines += [f"  {r.reason.value}" for r in built.refusals if not r.path]
-    if built.ignored:
-        lines += ["", "left out because git ignores them (apply never copies them):"]
-        lines += [f"  {one_line(path)}" for path in built.ignored[:MAX_IGNORED]]
-        if len(built.ignored) > MAX_IGNORED:
-            lines.append(f"  +{len(built.ignored) - MAX_IGNORED} more")
+    lines += ignored_lines(built)
     return lines
 
 

@@ -67,8 +67,9 @@ def acquire(
     except BlockingIOError:
         os.close(fd)
         raise ProjectFenceError(
-            "another ProjectFence session is running in this project",
-            "finish that session first (exit Claude Code in its terminal), then try again",
+            "another ProjectFence run or apply is busy in this project",
+            "finish it in its terminal first (exit Claude Code, or answer the question),"
+            " then try again",
             Category.REFUSED,
         ) from None
     except OSError:
