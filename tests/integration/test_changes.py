@@ -3,7 +3,6 @@
 import os
 import shutil
 import socket
-import stat
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -13,8 +12,9 @@ import pytest
 from projectfence.changes import (
     Change,
     ChangeKind,
+    ChangeSet,
     Refused,
-    patch,
+    contents,
 )
 from projectfence.errors import ProjectFenceError
 from projectfence.policy import FILE_NAME, Policy
@@ -56,6 +56,10 @@ def _snapshot(root: Path) -> dict[str, tuple[int, int, bytes]]:
     return found
 
 
+def _new(session: Session, built: ChangeSet) -> dict[str, bytes]:
+    return {change.path: data for change, data in contents(session.dir, built.changes)}
+
+
 # --- What is found --------------------------------------------------------------------------------
 
 
@@ -63,7 +67,7 @@ def test_nothing_changed(session: Session) -> None:
     # Covers: FR-REV-001
     built = session.build()
     assert (built.changes, built.refusals, built.ignored) == ((), (), ())
-    assert patch(session.dir, built.tree) == b""
+    assert _new(session, built) == {}
 
 
 def test_every_kind_of_change_is_classified(session: Session) -> None:
@@ -133,36 +137,21 @@ def test_odd_file_names(session: Session) -> None:
     assert built.refusals == ()
 
 
-def test_the_patch_gives_exactly_the_workspace(session: Session, tmp_path: Path) -> None:
-    # Covers: FR-REV-001
-    ws = session.ws
-    (ws / "a.txt").write_text("esc \x1b[31m\n")
-    (ws / "src/app.py").rename(ws / "moved.py")
-    (ws / "run.sh").chmod(0o755)
-    (ws / "logo.bin").write_bytes(bytes(range(256)))
-    (ws / "new link").symlink_to("a.txt")
-    data = patch(session.dir, session.build().tree)
-    assert b"rename from" not in data
-    copy = tmp_path / "copy"
-    shutil.copytree(session.root, copy, symlinks=True)
-    git(["apply", "-"], cwd=copy, input=data)
-    shutil.rmtree(copy / ".git")
-    shutil.rmtree(ws / ".git")
-
-    def content(root: Path) -> dict[str, tuple[int, bytes]]:
-        found = _snapshot(root).items()  # git does not track folders
-        return {p: (m & 0o170100, d) for p, (m, _, d) in found if not stat.S_ISDIR(m)}
-
-    assert content(copy) == content(ws)
-
-
-def test_the_patch_is_what_was_reviewed_not_what_is_there_later(session: Session) -> None:
+def test_the_content_is_what_was_reviewed_not_what_is_there_later(session: Session) -> None:
     # Covers: FR-APP-001
     (session.ws / "a.txt").write_text("reviewed\n")
-    tree = session.build().tree
+    built = session.build()
     (session.ws / "a.txt").write_text("swapped\n")
-    data = patch(session.dir, tree)
-    assert b"+reviewed" in data and b"swapped" not in data
+    assert _new(session, built) == {"a.txt": b"reviewed\n"}
+
+
+def test_content_is_read_in_batches(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Covers: FR-APP-004 (helper)
+    for name in "wxyz":
+        (session.ws / name).write_text(name * 10)
+    (session.ws / "gone.txt").unlink()
+    monkeypatch.setitem(contents.__globals__, "_BATCH", 15)
+    assert _new(session, session.build()) == {name: name.encode() * 10 for name in "wxyz"}
 
 
 def test_building_changes_nothing(session: Session) -> None:
@@ -171,7 +160,7 @@ def test_building_changes_nothing(session: Session) -> None:
     (session.ws / "out").mkdir()
     (session.ws / "out/o").write_text("o\n")
     before = _snapshot(session.ws), _snapshot(session.root), sorted(os.listdir(session.dir))
-    patch(session.dir, session.build().tree)
+    _new(session, session.build())
     assert before == (
         _snapshot(session.ws),
         _snapshot(session.root),
@@ -215,8 +204,8 @@ def test_planted_git_settings_neither_run_nor_hide(session: Session, tmp_path: P
     changes = session.changes()
     assert set(changes) == {"hide", ".gitattributes", "a.txt", "src/app.py"}
     assert not any(change.binary for change in changes.values())
-    data = patch(session.dir, session.build().tree)
-    assert data.count(b"+evil") == 2
+    new = _new(session, session.build())
+    assert new["a.txt"] == b"evil\n" and new["src/app.py"].endswith(b"\nevil\n")
     assert not mark.exists()
 
 
@@ -244,7 +233,7 @@ def test_a_link_to_a_host_file_is_never_followed(session: Session, tmp_path: Pat
     assert {r.path: r.reason for r in built.refusals} == dict.fromkeys(
         ("key", "dir", ".gitattributes"), Refused.OUTSIDE_LINK
     )
-    assert b"FAKE-HOST-SECRET" not in patch(session.dir, built.tree)
+    assert b"FAKE-HOST-SECRET" not in b"".join(_new(session, built).values())
 
 
 def test_links_are_resolved_through_other_links(session: Session) -> None:
