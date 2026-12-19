@@ -139,16 +139,17 @@ def test_a_session_end_to_end(project: Path, environ: dict[str, str], fake: Fake
     assert not gateway_dir.exists()  # stopped by the session itself, before the last teardown
     assert TRACKER.teardown() == []
     assert ended.changed_files == 2 and ended.claude_code == 3
+    workspace = records.sessions_folder(environ) / sid / "workspace"
     record = records.read(environ, sid)
-    assert record.state is State.ENDED and record.changed_files == 2
+    assert record.state is State.ENDED and record.changed_files == 2 and not ended.empty
     assert record.claude_version == "2.1.319"
-    saved = read_session_policy(ended.workspace.parent)  # for review and apply (T5.1)
+    saved = read_session_policy(workspace.parent)  # for review and apply (T5.1)
     assert saved.refuses(".env") is Refused.EXCLUDED and saved.refuses("a.txt") is None
     assert fake.states_at_open == [State.READY]
     assert fake.states_with_agent == [State.RUNNING]  # written before the agent starts
     assert fake.stopped == 1
-    assert (ended.workspace / "new.txt").exists()  # kept after teardown (N1)
-    assert not (ended.workspace / ".env").exists()  # excluded by the default policy
+    assert (workspace / "new.txt").exists()  # kept after teardown (N1)
+    assert not (workspace / ".env").exists()  # excluded by the default policy
     assert ui.lines[0] == (
         f"session {sid} · project {project} · runtime podman · image {podman.DEFAULT_IMAGE}"
     )
@@ -168,18 +169,22 @@ def test_a_session_end_to_end(project: Path, environ: dict[str, str], fake: Fake
 def test_end_lines(tmp_path: Path) -> None:
     # Covers: FR-SES-008, FR-NET-007
     blocked = Blocked(total=1, top=(("registry.npmjs.org", 1),), more=0)
-    ended = Ended("k3f9qa", 7, blocked, 0, tmp_path / "k3f9qa.jsonl", tmp_path / "workspace")
+    ended = Ended("k3f9qa", 7, blocked, 0, tmp_path / "k3f9qa.jsonl")
     assert end_lines(ended) == [
         "session k3f9qa ended · 7 files changed · 1 network attempt blocked",
         "blocked: registry.npmjs.org (1)",
         f"log: {tmp_path / 'k3f9qa.jsonl'}",
-        f"the workspace is kept at {tmp_path / 'workspace'}",
+        "next: projectfence review k3f9qa",
+        "      projectfence apply k3f9qa",
+        "      projectfence discard k3f9qa",
     ]
     none = Blocked(total=0, top=(), more=0)
-    other = Ended("k3f9qa", 1, none, 3, tmp_path / "l", tmp_path / "w")
+    other = Ended("k3f9qa", 1, none, 3, tmp_path / "l")
     assert end_lines(other)[0] == (
         "session k3f9qa ended · 1 file changed · 0 network attempts blocked · Claude Code exit 3"
     )
+    empty = Ended("k3f9qa", 0, none, 0, tmp_path / "l", empty=True)
+    assert end_lines(empty)[2:] == ["next: projectfence discard k3f9qa"]
 
 
 def test_sandbox_failure_leaves_no_session(
@@ -215,7 +220,7 @@ def test_names_on_the_terminal_are_escaped(
     ended = start(hostile, environ, fake, ui)
     assert any(line.startswith("warning: symlink out") for line in ui.lines)
     folder = tmp_path / f"w{esc}[2J"
-    lines = [*ui.lines, *end_lines(replace(ended, workspace=folder, log=folder))]
+    lines = [*ui.lines, *end_lines(replace(ended, log=folder))]
     assert not any(esc in line for line in lines)
 
 
