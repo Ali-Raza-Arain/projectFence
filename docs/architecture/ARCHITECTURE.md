@@ -4,8 +4,8 @@ Status: Approved by the owner 2026-11-07; § 4.1, § 5, § 6, § 7, § 9, § 13 
 Sources: [PRD](../PRD.md), [functional](../requirements/FUNCTIONAL_REQUIREMENTS.md) and
 [non-functional](../requirements/NON_FUNCTIONAL_REQUIREMENTS.md) requirements
 
-> Implemented up to the end of a session (M4). The change set builder is done (T5.1); review and
-> apply come with the rest of M5.
+> Implemented: sessions (M1 – M4), and review, apply and discard (T5.1 – T5.5; the M5 milestone review
+> is pending).
 >
 > The M0 spikes (T0.2–T0.7) decided the runtime and the network wiring:
 > - § 5: rootless Podman (ADR-0010);

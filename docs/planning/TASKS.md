@@ -619,7 +619,7 @@ Owner decisions for this milestone: 2026-12-19, recorded in the specs each task 
   - after a kill, the next command names `apply <id> --restore`, and `run` refuses;
   - `--restore` asks before it overwrites a file edited after the crash.
 
-### [ ] T5.5 `discard`, and the end line of `run`
+### [x] T5.5 `discard`, and the end line of `run`
 - **Depends:** T5.2 · **Covers:** FR-DIS-001, FR-DIS-002, FR-DIS-003
 - **Files:** `src/projectfence/cli/`, `src/projectfence/sessions/`, tests
 - **Do:** CLI_SPEC § 3.7, and the `next:` line of CLI_SPEC § 3.3.

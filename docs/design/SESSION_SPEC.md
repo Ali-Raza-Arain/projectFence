@@ -4,7 +4,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
 [architecture § 4, § 7, § 8, § 11](../architecture/ARCHITECTURE.md)
 
-> Implemented up to apply (T5.4). Discard comes with T5.5.
+> Implemented (T5.5). The last audit events come with M6.
 
 This spec covers what a session is, what `run` does step by step, how special items in a project
 are handled, which files review highlights, and the audit log format.
@@ -41,8 +41,8 @@ are handled, which files review highlights, and the audit log format.
   stuck in `creating` or `ready` whose owner is dead
   (treated as `failed`: no agent has run, so nothing of value is lost; `run` writes `running`
   before it starts the agent; owner decision 2026-12-14, T4.4);
-- removing `applied` sessions whose owner is dead: the apply finished, but its folder was not
-  removed (T5.4);
+- removing `applied` and `discarded` sessions whose owner is dead: the command finished its work, but
+  the folder was not removed completely (T5.4, T5.5);
 - warning about any interrupted apply: `applying` with a dead owner. An apply makes its own process
   the owner, so one that still runs in another terminal is not called interrupted (T5.4).
 
@@ -68,9 +68,9 @@ or reports them clearly.
 | `running` | The sandbox is running | `ended`, or `stale` |
 | `stale` | `running`, but the owning process is dead (found by the next command other than `check`) | `ended`, after leftovers are removed (FR-SES-004) |
 | `ended` | The sandbox is gone; the workspace is kept | `applying`, or `discarded` |
-| `applying` | An apply is in progress; the journal exists | `applied`, or back to `ended` after a restore |
+| `applying` | An apply is in progress; the journal exists | `applied`, back to `ended` after a restore, or `discarded` if the project is gone (T5.5) |
 | `applied` | Applied; the workspace is removed (D25) | Record removed; the log stays |
-| `discarded` | Discarded; the workspace is removed | Record removed; the log stays |
+| `discarded` | Discarded; the workspace is removed. Written before the deletion starts, so a half-deleted workspace is never reviewed or applied | Record removed; the log stays |
 
 ## 3. What `run` does
 

@@ -7,6 +7,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `projectfence discard [id] [--yes]` (T5.5): asks with a fresh count of the unapplied changes, then
+  deletes that session only. Its log stays. It refuses a session that is running or that holds the
+  backup of an interrupted apply, and a deletion that was cut short is finished by the next command.
+- `run` ends with the next commands, ready to paste: `review`, `apply` and `discard` with the
+  session ID.
 - `projectfence apply [id] [--restore]` (T5.4): shows the summary, asks, checks everything again, and
   writes the reviewed content to the project without committing or staging. Every touched file is
   backed up first and put back if a write fails. After a crash or Ctrl+C, the next command names

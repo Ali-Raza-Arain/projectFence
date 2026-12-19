@@ -4,8 +4,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
 [architecture](../architecture/ARCHITECTURE.md), owner decisions D33–D36
 
-> Implemented so far: `init`, `check`, `run`, `list`, `review`, `apply`, `logout` and
-> `update`. `discard` (T5.5) is the target command-line contract.
+> Every command of this document is implemented (T5.5). Not released yet.
 
 ## 1. Conventions
 
@@ -193,8 +192,14 @@ At the end, it prints (FR-SES-008, FR-NET-007):
   line as `(other hosts) (<n>)`, and the total stays exact (M3 review);
 - Claude Code's exit code, on the first line, only when it is not 0;
 - the log path;
-- the next steps: `projectfence review`, `projectfence apply`, `projectfence discard`. Until
-  those commands exist (M5), the line is `the workspace is kept at <path>` instead.
+- the next steps, one command per line with the session ID, ready to paste (owner decision
+  2026-12-20):
+  ```
+  next: projectfence review k3f9qa
+        projectfence apply k3f9qa
+        projectfence discard k3f9qa
+  ```
+  If nothing changed, and there is nothing apply would refuse, only `discard` is named.
 
 Exit codes:
 - 0 when Claude Code exits, whatever its own code (which is shown);
@@ -314,11 +319,19 @@ Exit codes:
 Asks `Delete session <id> and its <n> unapplied changes? [y/N]`. Then it deletes the session's
 workspace and data (FR-DIS-001, FR-DIS-002). The audit log is kept (FR-AUD-004).
 
+- `<n>` is counted when the command runs, so it is right for a session that was cut short too. If it
+  cannot be counted, the question says so. Items that apply would refuse are not in the count; a
+  line before the question gives their number. With `--yes`, nothing is counted or asked.
+- It takes the project lock. While a session or an apply runs in that project, it refuses (exit 7):
+  an apply may be using this very session.
+- If the audit log cannot be written, it warns and goes on: a full disk must not stop what frees it
+  (owner decisions 2026-12-20).
 - With an explicit ID, it works from any folder. This is how sessions of a missing project are
   removed.
-- Exit codes: 0; 4 if there is no such session; 7 if the session is running, or if its apply was
+- Exit codes: 0, also when the user declines; 2 without a terminal and without `--yes`; 4 if there
+  is no such session; 7 if the session is running, the project is busy, or if its apply was
   interrupted and the project still exists (the backup is needed for `apply --restore`); 8 if deletion was
-  incomplete.
+  incomplete (what is left is named, and the next command tries again).
 
 ### 3.8 `logout [--yes]`
 
