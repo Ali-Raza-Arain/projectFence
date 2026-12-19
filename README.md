@@ -1,8 +1,8 @@
 # ProjectFence
 
 > **Status: early development, not released.** Sessions run (`init`, `check`, `run`, `list`, `logout`
-> and `update`), but `review`, `apply` and `discard` do not exist yet: the agent's changes stay in
-> the kept workspace. The design documents describe what is planned.
+> and `update`), and the agent's changes can be reviewed and applied (`review`, `apply`). `discard`
+> does not exist yet, so an unwanted session stays in its kept workspace. The design documents describe what is planned.
 
 ProjectFence is a planned local command-line tool for Linux. It will run Claude
 Code on a protected copy of your project:

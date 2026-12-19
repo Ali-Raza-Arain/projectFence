@@ -4,7 +4,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
 [architecture § 4, § 7, § 8, § 11](../architecture/ARCHITECTURE.md)
 
-> Implemented up to the end of a session (M4). Review, apply and discard come with M5.
+> Implemented up to apply (T5.4). Discard comes with T5.5.
 
 This spec covers what a session is, what `run` does step by step, how special items in a project
 are handled, which files review highlights, and the audit log format.
@@ -41,7 +41,10 @@ are handled, which files review highlights, and the audit log format.
   stuck in `creating` or `ready` whose owner is dead
   (treated as `failed`: no agent has run, so nothing of value is lost; `run` writes `running`
   before it starts the agent; owner decision 2026-12-14, T4.4);
-- warning about any interrupted apply.
+- removing `applied` sessions whose owner is dead: the apply finished, but its folder was not
+  removed (T5.4);
+- warning about any interrupted apply: `applying` with a dead owner. An apply makes its own process
+  the owner, so one that still runs in another terminal is not called interrupted (T5.4).
 
 Podman is called only for those sessions. A record that cannot be read is reported and left as
 is. A sandbox that cannot be removed is reported; the session stays `stale` and the next command
@@ -78,6 +81,7 @@ Each step that creates something registers it for teardown (architecture § 11).
    - For every `stale` session of any project: remove its sandbox and mark it `ended`.
    - If an interrupted apply exists, warn about it (CLI_SPEC § 3.6). If it is in this project,
      stop with exit 7: the agent would work on a half-changed copy (owner decision 2026-12-19).
+     This is checked once the lock of step 3 is held, so an apply cannot start in between (T5.4).
 3. Take the per-project lock. If it is already held by a running session: exit 7 (FR-SES-007).
 4. Environment checks (FR-ENV-005). Load and validate the policy, or use the defaults
    (FR-POL-005). If the policy file is new or changed since its last approval, ask for approval
@@ -177,7 +181,7 @@ code.
 | `changes.summary` | Counts: `added`, `changed`, `deleted`, `renamed`, `binary`, `host_code`, `refused`, `lines_added`, `lines_deleted`. Written when a session ends, and at every review (owner decisions 2026-12-19, T5.2) |
 | `apply.refused` | `reasons`: a list of `{path, reason}` |
 | `apply.done` | `files` |
-| `apply.restored` | `files`, `cause` |
+| `apply.restored` | `files`, `cause` (`write_failed`, `stale`: a file changed during the apply, `interrupted`: by `--restore`; T5.4) |
 | `discard.done` | none |
 | `cleanup.failed` | `resource`, `error` |
 | `internal.error` | `error_type`, `locations` (code locations only). Never the exception message, which can hold workspace text or secrets (T1.3) |

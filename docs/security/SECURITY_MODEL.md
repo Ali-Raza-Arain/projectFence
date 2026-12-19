@@ -5,7 +5,8 @@ Sources: [PRD](../PRD.md), [requirements](../requirements/), [architecture](../a
 ADR-0003 to ADR-0009
 
 > This is the target security model. The copy, the policy, the sandbox and the network gateway are
-> implemented (M1 – M4); review and apply (TH-06, 08, 12 – 15, 22 in part) come with M5. Every
+> implemented (M1 – M4); review and apply are written (T5.1 – T5.4) and get their attack tests and
+> milestone review at the end of M5 (TH-06, 08, 12 – 15, 22 in part). Every
 > control below must be proven by a test before the first release (SC-1).
 
 ## 1. What ProjectFence protects

@@ -7,7 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- The checks that come before an apply (T5.3), not yet a command: every touched file must still be
+- `projectfence apply [id] [--restore]` (T5.4): shows the summary, asks, checks everything again, and
+  writes the reviewed content to the project without committing or staging. Every touched file is
+  backed up first and put back if a write fails. After a crash or Ctrl+C, the next command names
+  `projectfence apply <id> --restore`, and `run` refuses that project until it is restored. Files
+  keep their permissions. The workspace is removed after a successful apply, read-only folders the
+  agent left included.
+- The checks that come before an apply (T5.3): every touched file must still be
   what was copied, new paths must be free, nothing may leave the project, and protected paths are
   refused. Apply will write the reviewed bytes itself instead of using `git apply`, which changes
   content in projects with line-ending or filter attributes (ADR-0005 amended).

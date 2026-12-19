@@ -323,12 +323,18 @@ leave everything unchanged, and keep the workspace (FR-APP-010).
    stored tree as the summary (§ 7), so what was approved is what is applied.
 6. Steps 1 to 3 run again, right before writing, because the original may have changed while the
    prompt waited.
-7. Back up every touched original file into `apply/`, and write the journal (FR-APP-006).
+7. Back up every touched original file into `apply/`, and write the journal (FR-APP-006). A backup
+   must have its fingerprint. The journal holds, for each path, what was there and what will be
+   there, so a restore can tell "not written yet", "written" and "edited since" apart. Both are
+   on disk before the state becomes `applying`, and that comes before the first write (T5.4).
 8. Write the new content to the working tree, byte for byte: a temporary file in the same folder,
-   then a rename. Existing files keep their permissions, apart from a reviewed change to the
+   then a rename, through folder descriptors that
+   follow no link. Right before it changes, each path is looked at once more. Existing files keep their permissions, apart from a reviewed change to the
    executable bit. No commit, no staging (FR-APP-008).
 9. If a write fails, restore from the backup and report it. On success, remove the journal, the
-   backup and the workspace, and log the outcome (FR-APP-011).
+   backup and the workspace, and log the outcome (FR-APP-011). An automatic restore touches only
+   what this apply had written; if someone edited such a file meanwhile, it stops and leaves it
+   to `--restore`, which asks. The project lock is held from before step 1 to the end.
 
 A crash between steps 7 and 9 leaves the journal behind. The next command warns about it, and
 `apply <id> --restore` restores the backup (FR-APP-007, NFR-REL-003).

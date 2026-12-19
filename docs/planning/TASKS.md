@@ -604,7 +604,7 @@ Owner decisions for this milestone: 2026-12-19, recorded in the specs each task 
   - an unrelated change in the original gives only a warning;
   - the original is unchanged, byte for byte, after every refusal.
 
-### [ ] T5.4 Apply execution and restore
+### [x] T5.4 Apply execution and restore
 - **Depends:** T5.2, T5.3
 - **Covers:** FR-APP-001, FR-APP-006, FR-APP-007, FR-APP-008, FR-APP-010, FR-APP-011, NFR-REL-003
 - **Files:** `src/projectfence/apply/`, `src/projectfence/cli/`, `src/projectfence/sessions/`, tests

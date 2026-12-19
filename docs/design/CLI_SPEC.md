@@ -4,8 +4,8 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
 [architecture](../architecture/ARCHITECTURE.md), owner decisions D33–D36
 
-> Implemented so far: `init`, `check`, `run`, `list`, `logout` and `update`. `review`, `apply` and
-> `discard` (M5) are the target command-line contract.
+> Implemented so far: `init`, `check`, `run`, `list`, `review`, `apply`, `logout` and
+> `update`. `discard` (T5.5) is the target command-line contract.
 
 ## 1. Conventions
 
@@ -263,7 +263,8 @@ architecture § 8.
 
 1. Runs every check first: paths, symlinks, freshness, and free paths for new files. Any failure means a
    refusal (exit 7). Each refusal names the file and the reason, and the workspace is kept
-   (FR-APP-010).
+   (FR-APP-010). The audit log must be open by now: if it cannot be written, nothing is applied
+   (exit 5, owner decision 2026-12-20).
 2. Prints the review summary, the highlights and the ignored files that are left out, and the number and first 20 names of other
    project files that changed since the session started (FR-APP-005). Then it asks:
    `Apply <n> changed files to <project>? [y/N]`
@@ -271,10 +272,18 @@ architecture § 8.
    not: exit 2 (owner decision 2026-12-19).
 3. Runs every check again, because the original may have changed while
    the prompt waited. Then it backs up the touched files, applies the change set, and verifies
-   the result. On a failure, it restores the backup.
+   the result. Each file is looked at once more right before it is replaced. On a failure, it
+   restores the backup and says so: exit 5 if a write failed, exit 7 if a file changed meanwhile.
+   If the project cannot be put back completely, the backup stays and the `fix:` line names
+   `--restore` (exit 5; owner decision 2026-12-20).
 4. On success, prints the applied files and
    `Changes are uncommitted. Check them with git diff, then commit.`
    The workspace is then removed (D25).
+
+A file that exists keeps its permissions, also when it is renamed, so a private file stays private
+(owner decision 2026-12-20). Only a reviewed change to the executable bit is applied, and
+set-user-ID and set-group-ID are dropped. A new file gets the ordinary permissions, less the umask.
+A folder that becomes empty is removed, as git does.
 
 If there is nothing to apply, it says so, names the ignored files that were left out, keeps the
 session, points to `projectfence discard <id>`, and exits with 0 (owner decision 2026-12-19).
@@ -283,7 +292,9 @@ session, points to `projectfence discard <id>`, and exits with 0 (owner decision
 the backed-up originals (FR-APP-007). A file that is neither the backed-up version nor the one
 being applied was edited after the crash, or is half-written. Such files are named, and the user
 is asked before they are overwritten. "No" changes nothing and keeps the backup (owner decision
-2026-12-19).
+2026-12-19). Without an ID, it takes the newest interrupted apply of the current project. If there
+is nothing to restore, it says so and exits with 0. If the audit log cannot be written, it warns
+and goes on (owner decisions 2026-12-20).
 
 Any command that finds an interrupted apply prints a warning naming
 `projectfence apply <id> --restore`. `run` refuses to start in that project until it is restored
@@ -292,10 +303,11 @@ Any command that finds an interrupted apply prints a warning naming
 Exit codes:
 - 0, including when the user declines;
 - 2 without a terminal to approve on;
-- 7 when refused, or when the session is running;
+- 5 if a write failed, or the project could not be put back;
+- 7 when refused, or when the session or another apply is running;
 - 4 if there is no such session;
 - 8 if the apply succeeded but removing the workspace failed;
-- 128+n on a signal (the journal stays for `--restore`).
+- 128+n on a signal (the journal stays for `--restore`, and a warning names the command).
 
 ### 3.7 `discard [id] [--yes]`
 
