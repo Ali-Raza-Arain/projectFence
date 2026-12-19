@@ -1,8 +1,8 @@
 """``projectfence run [--api-key-env]`` (CLI_SPEC § 3.3, SESSION_SPEC § 3, T4.5).
 
 Every line goes to stderr; Claude Code owns the terminal in between. Exit 0 when Claude Code
-exits, whatever its own code (shown when not 0). Until ``review``, ``apply`` and ``discard``
-exist (M5), the last line names the kept workspace (owner decision 2026-12-14).
+exits, whatever its own code (shown when not 0). The last lines are the next commands, ready to
+paste (FR-SES-008, owner decision 2026-12-20).
 """
 
 import argparse
@@ -57,7 +57,9 @@ def end_lines(ended: Ended) -> list[str]:
     if hosts is not None:
         lines.append(hosts)
     lines.append(f"log: {one_line(str(ended.log))}")
-    lines.append(f"the workspace is kept at {one_line(str(ended.workspace))}")
+    steps = ("discard",) if ended.empty else ("review", "apply", "discard")
+    for number, step in enumerate(steps):
+        lines.append(f"{'      ' if number else 'next: '}projectfence {step} {ended.session_id}")
     return lines
 
 

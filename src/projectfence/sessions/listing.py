@@ -21,7 +21,7 @@ class Listed:
     project_missing: bool
 
 
-def _is_missing(project_root: str) -> bool:
+def is_missing(project_root: str) -> bool:
     """The project's folder is gone. A folder that merely cannot be reached is not "missing"."""
     try:
         return not stat.S_ISDIR(os.stat(project_root).st_mode)
@@ -48,6 +48,6 @@ def kept_sessions(environ: Mapping[str, str], project_root: Path | None = None) 
         except BadRecord:
             continue
         if project_root is None or record.project_root == str(project_root):
-            found.append(Listed(record, _is_missing(record.project_root)))
+            found.append(Listed(record, is_missing(record.project_root)))
     # RFC 3339 in UTC sorts as text; the ID keeps the order stable within one second.
     return sorted(found, key=lambda item: (item.record.created, item.record.id), reverse=True)

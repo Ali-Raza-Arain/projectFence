@@ -65,7 +65,7 @@ class Ended:
     blocked: network.Blocked
     claude_code: int
     log: Path
-    workspace: Path
+    empty: bool = False  # nothing to review or apply, and nothing apply would refuse
 
 
 class Declined(Exception):
@@ -221,7 +221,7 @@ def run_session(
         network.summarize(gateway.blocked(), gateway.blocked_other()),
         code,
         log_path(session_id, environ),
-        session_dir / "workspace",
+        empty=built is not None and not built.changes and not built.refusals,
     )
 
 

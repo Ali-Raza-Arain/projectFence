@@ -47,7 +47,7 @@ NEXT: Mapping[State, frozenset[State]] = {
     State.RUNNING: frozenset({State.ENDED, State.STALE}),
     State.STALE: frozenset({State.ENDED}),
     State.ENDED: frozenset({State.APPLYING, State.DISCARDED}),
-    State.APPLYING: frozenset({State.APPLIED, State.ENDED}),
+    State.APPLYING: frozenset({State.APPLIED, State.ENDED, State.DISCARDED}),
     State.FAILED: frozenset(),
     State.APPLIED: frozenset(),
     State.DISCARDED: frozenset(),

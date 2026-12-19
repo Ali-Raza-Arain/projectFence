@@ -43,8 +43,7 @@ class Opened:
 
 
 def open_session(environ: Mapping[str, str], record: Record) -> Opened:
-    """Lock the project of ``record`` (exit 7 if a session or an apply runs there), then read the
-    record again: it may have changed before the lock was taken."""
+    """``lock_session``, for a project that must be there (exit 4)."""
     root = Path(record.project_root)
     if root.is_symlink() or not root.is_dir():
         raise ProjectFenceError(
@@ -52,6 +51,13 @@ def open_session(environ: Mapping[str, str], record: Record) -> Opened:
             "put the project folder back in its place, then try again",
             Category.PROJECT,
         )
+    return lock_session(environ, record)
+
+
+def lock_session(environ: Mapping[str, str], record: Record) -> Opened:
+    """Lock the project of ``record`` (exit 7 if a session or an apply runs there), then read the
+    record again: it may have changed before the lock was taken."""
+    root = Path(record.project_root)
     lock.acquire(environ, project_id(root))
     try:
         record = records.read(environ, record.id)

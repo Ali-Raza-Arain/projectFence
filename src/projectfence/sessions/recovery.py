@@ -11,7 +11,8 @@ For each kept session:
   folder.
 - The gateway's socket folder of a killed session is removed with its sandbox (owner decision
   2026-12-19).
-- ``applied`` with a dead owner: the apply finished but its folder is still there; it is removed.
+- ``applied`` or ``discarded`` with a dead owner: the session is done but its folder is still there;
+  it is removed.
 - ``applying`` with a dead owner is an interrupted apply: only reported. Nothing is restored
   without the user asking (FR-APP-007, T5.4).
 - A record that cannot be read is reported and left as is.
@@ -87,7 +88,7 @@ def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) 
                 report.cleaned.append(session_id)
             elif record.state is State.APPLYING and not _alive(record):
                 report.interrupted.append(record)
-            elif record.state is State.APPLIED and not _alive(record):
+            elif record.state in (State.APPLIED, State.DISCARDED) and not _alive(record):
                 remove_session_folder(environ, session_id)
                 report.cleaned.append(session_id)
             elif record.state is State.RUNNING and not _alive(record):
