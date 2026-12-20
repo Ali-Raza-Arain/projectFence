@@ -51,6 +51,7 @@ from projectfence.workspace.plan import Decision, Plan
 
 SESSION_ID = re.compile(r"[a-z0-9]{6}")
 WORKSPACE = "workspace"
+RECORD = "session.json"  # written by ``sessions.records``
 FINGERPRINTS = "fingerprints"
 FINGERPRINTS_VERSION = 1
 FILE_MODE = 0o644
@@ -145,16 +146,31 @@ def _open_up(path: Path) -> None:
                 os.close(fd)
 
 
+def _remove_record_last(path: Path) -> None:
+    if not path.is_symlink():  # ``rmtree`` refuses one
+        with os.scandir(path) as entries:
+            others = [entry for entry in entries if entry.name != RECORD]
+        for entry in others:
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(entry.path)
+            else:
+                os.unlink(entry.path)
+    shutil.rmtree(path)
+
+
 def _remove_tree(path: Path) -> None:
-    """Remove a session folder. Missing is fine (tracker rule). ``rmtree`` never follows links."""
+    """Remove a session folder. Missing is fine (tracker rule). ``rmtree`` never follows links.
+
+    The record goes last, so a removal that is killed can still be recognized and finished by the
+    next command (found by the SIGKILL tests, T5.6)."""
     if not shutil.rmtree.avoids_symlink_attacks:  # pragma: no cover - always true on Linux
         raise OSError(errno.ENOTSUP, "safe removal is not available")
     with contextlib.suppress(FileNotFoundError):
         try:
-            shutil.rmtree(path)
+            _remove_record_last(path)
         except PermissionError:
             _open_up(path)
-            shutil.rmtree(path)
+            _remove_record_last(path)
 
 
 def remove_session_folder(environ: Mapping[str, str], session_id: str) -> None:

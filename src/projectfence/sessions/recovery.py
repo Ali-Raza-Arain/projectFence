@@ -15,7 +15,7 @@ For each kept session:
   it is removed.
 - ``applying`` with a dead owner is an interrupted apply: only reported. Nothing is restored
   without the user asking (FR-APP-007, T5.4).
-- A record that cannot be read is reported and left as is.
+- A record that cannot be read is reported and left as is. An empty folder is removed.
 
 Podman is used only for those sessions, never on every command (owner decision 2026-12-14).
 A sandbox that cannot be removed is reported; the session stays ``stale`` for the next try.
@@ -65,6 +65,16 @@ def _clean_setup(environ: Mapping[str, str], record: Record, remove: RemoveSandb
     remove_session_folder(environ, record.id)
 
 
+def _removed_empty(environ: Mapping[str, str], session_id: str) -> bool:
+    """Remove a session folder with nothing in it: the last step of a removal that was killed.
+    ``rmdir`` fails for anything else."""
+    try:
+        (records.sessions_folder(environ) / session_id).rmdir()
+    except OSError:
+        return False
+    return True
+
+
 def _log_recovered(environ: Mapping[str, str], session_id: str) -> None:
     """Note it in the session's audit log. A log that cannot be written stops nothing: the sandbox
     is already gone, and the terminal message still comes (owner decision 2026-12-19)."""
@@ -79,7 +89,8 @@ def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) 
         try:
             record = records.read(environ, session_id)
         except BadRecord:
-            report.unreadable.append(session_id)
+            if not _removed_empty(environ, session_id):
+                report.unreadable.append(session_id)
             continue
         try:
             setup = record.state in (State.CREATING, State.READY, State.FAILED)
