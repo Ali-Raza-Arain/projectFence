@@ -42,7 +42,8 @@ are handled, which files review highlights, and the audit log format.
   (treated as `failed`: no agent has run, so nothing of value is lost; `run` writes `running`
   before it starts the agent; owner decision 2026-12-14, T4.4);
 - removing `applied` and `discarded` sessions whose owner is dead: the command finished its work, but
-  the folder was not removed completely (T5.4, T5.5);
+  the folder was not removed completely (T5.4, T5.5). A removal deletes `session.json` last, so it can
+  always be finished; an empty session folder is removed too (T5.6);
 - warning about any interrupted apply: `applying` with a dead owner. An apply makes its own process
   the owner, so one that still runs in another terminal is not called interrupted (T5.4).
 

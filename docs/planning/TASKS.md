@@ -630,7 +630,7 @@ Owner decisions for this milestone: 2026-12-19, recorded in the specs each task 
     (exit 7);
   - an incomplete deletion is exit 8 and names what is left.
 
-### [ ] T5.6 Host-side attack and fault tests
+### [x] T5.6 Host-side attack and fault tests
 - **Depends:** T5.1 – T5.5 · **Covers:** NFR-REL-003, NFR-SEC-005, NFR-SEC-008, SC-2
 - **Threats:** TH-06, TH-07 (at apply time), TH-08, TH-11, TH-12, TH-13, TH-14, TH-15, TH-16, TH-22
 - **Files:** `tests/`

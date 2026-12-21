@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Host-side attack and crash tests (T5.6): a hostile session against the real commands on a
+  terminal, and an apply, restore and discard that are killed, or meet a full disk, at every single
+  change to the disk.
 - `projectfence discard [id] [--yes]` (T5.5): asks with a fresh count of the unapplied changes, then
   deletes that session only. Its log stays. It refuses a session that is running or that holds the
   backup of an interrupted apply, and a deletion that was cut short is finished by the next command.
@@ -234,6 +237,8 @@ All notable changes to this project are documented here. The format follows
   (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
 
 ### Fixed
+- A removal of a session folder that was killed could leave files behind for good, if the session's
+  record was deleted first. The record now goes last, and the next command finishes the removal (T5.6).
 - The sandbox no longer gets a copy of the host's `/etc/hosts`, which held the computer's name and
   any private names in it. It now gets ProjectFence's own file, with only `localhost` (M4 review).
 - Ctrl+P Ctrl+Q in a session no longer detaches the terminal, which ended the session, and a single
