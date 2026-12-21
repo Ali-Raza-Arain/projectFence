@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TextIO
 
-from projectfence.apply import Problem, changed_elsewhere, load_fingerprints, problems
+from projectfence.apply import Journal, Problem, changed_elsewhere, load_fingerprints, problems
 from projectfence.audit import AuditLog
 from projectfence.changes import ChangeSet, change_set, readable, recheck
 from projectfence.cli.changes_output import ignored_lines, plural, summary
@@ -181,6 +181,23 @@ def _find_interrupted(environ: Mapping[str, str], given: str | None) -> Record |
     return record if record.state is State.APPLYING else None
 
 
+def _may_overwrite(changed: Sequence[str], journal: Journal, stdin: TextIO, err: TextIO) -> bool:
+    """Ask before work that was done after the crash is lost. A file at a path that was free before
+    the apply is deleted, not overwritten, so say that (owner decision 2026-12-20)."""
+    was_free = {item.path for item in journal.items if item.old.kind in ("absent", "folder")}
+    note = " (will be deleted: it was not there before the apply)"
+    action = "Overwrite or delete" if was_free & set(changed) else "Overwrite"
+    return confirm(
+        f"{action} {plural(len(changed), 'edited file')} to put the project back?",
+        stdin=stdin,
+        stderr=err,
+        details=[
+            "edited after the apply stopped:",
+            *(f"  {path}{note if path in was_free else ''}" for path in changed),
+        ],
+    )
+
+
 def restore(
     given: str | None, *, environ: Mapping[str, str], stdin: TextIO, err: TextIO
 ) -> ExitCode:
@@ -192,15 +209,7 @@ def restore(
     record = opened.record
     journal = session_apply.read_journal(opened)
     changed = session_apply.edited(opened, journal)
-    if changed and not confirm(
-        f"Overwrite {plural(len(changed), 'edited file')} with the version from before the apply?",
-        stdin=stdin,
-        stderr=err,
-        details=[
-            "edited after the apply stopped:",
-            *(f"  {path}" for path in changed),
-        ],
-    ):
+    if changed and not _may_overwrite(changed, journal, stdin, err):
         _write(err, ["nothing was restored; the backup is kept"])
         return ExitCode.OK
 

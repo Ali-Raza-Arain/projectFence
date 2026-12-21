@@ -16,7 +16,7 @@ from projectfence.cli.changes_output import plural
 from projectfence.cli.registry import Command
 from projectfence.cli.terminal import confirm
 from projectfence.cli.text import one_line
-from projectfence.errors import ExitCode, Interrupted, ProjectFenceError
+from projectfence.errors import ExitCode, ProjectFenceError
 from projectfence.project import current_folder, find_root
 from projectfence.sessions import discard as session_discard
 from projectfence.sessions.apply import Opened, lock_session
@@ -26,8 +26,6 @@ from projectfence.sessions.lookup import find_session, require_finished
 def _count(opened: Opened) -> ChangeSet | None:
     try:
         return change_set(opened.folder, opened.root)
-    except Interrupted:
-        raise
     except (ProjectFenceError, OSError):
         return None
 

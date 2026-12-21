@@ -60,7 +60,7 @@ class ProjectFenceError(Exception):
     def __init__(self, message: str, fix: str, category: Category) -> None:
         if not message.strip() or not fix.strip():
             raise ValueError("a ProjectFenceError needs both a message and a fix (NFR-USE-001)")
-        if category is Category.INTERRUPTED and not isinstance(self, Interrupted):
+        if category is Category.INTERRUPTED:
             raise ValueError("use Interrupted(signum) for the interrupted category")
         super().__init__(message)
         self.message = message
@@ -78,18 +78,22 @@ class ProjectFenceError(Exception):
         return [(self.message, self.fix)]
 
 
-class Interrupted(ProjectFenceError):
-    """The command was ended by a signal: SIGINT, SIGTERM or SIGHUP (exit 128 + n)."""
+class Interrupted(BaseException):
+    """The command was ended by a signal: SIGINT, SIGTERM or SIGHUP (exit 128 + n).
+
+    Like ``KeyboardInterrupt``, it is not an ``Exception``: code that handles a failed step must
+    never swallow it and go on (M5 review). Catch it only by name, and only with a reason.
+    """
 
     def __init__(self, signum: int) -> None:
-        name = signal.Signals(signum).name
-        super().__init__(
-            message=f"interrupted by {name}",
-            fix="run the command again when you are ready",
-            category=Category.INTERRUPTED,
-        )
+        self.message = f"interrupted by {signal.Signals(signum).name}"
+        self.fix = "run the command again when you are ready"
         self.signum = signum
+        super().__init__(self.message)
 
     @property
     def exit_code(self) -> int:
         return signal_exit_code(self.signum)
+
+    def reports(self) -> list[tuple[str, str]]:
+        return [(self.message, self.fix)]

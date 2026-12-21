@@ -12,7 +12,7 @@ A kill before 2 has changed nothing. Between 2 and 4 the next command names ``ap
 After 4 the next command removes the folder (``recovery``).
 
 A failure restores the project at once. A signal does not: the journal stays, and the user decides
-(CLI_SPEC § 3.6).
+(CLI_SPEC § 3.6): ``Interrupted`` is not an ``Exception``.
 """
 
 import contextlib
@@ -24,7 +24,7 @@ from projectfence import apply as applying
 from projectfence.apply import Journal
 from projectfence.audit import AuditLog
 from projectfence.changes import ChangeSet
-from projectfence.errors import Category, Interrupted, ProjectFenceError
+from projectfence.errors import Category, ProjectFenceError
 from projectfence.policy.approval import project_id
 from projectfence.sessions import lock, records
 from projectfence.sessions.lookup import session_dir
@@ -119,8 +119,6 @@ def execute(
         records.write(environ, record)
         writer.write()
         records.write(environ, record.moved_to(State.APPLIED))
-    except Interrupted:
-        raise
     except Exception as exc:
         _undo(environ, replace(opened, record=record), journal, writer, audit, exc)
         if isinstance(exc, applying.Stale):
@@ -147,8 +145,6 @@ def _undo(
             raise OSError
         applying.restore(opened.root, opened.folder, journal, writer.touched)
         records.write(environ, record.moved_to(State.ENDED))
-    except Interrupted:
-        raise
     except Exception:
         raise ProjectFenceError(
             f"the changes could not be applied ({_reason(cause)}), and the project could not be"

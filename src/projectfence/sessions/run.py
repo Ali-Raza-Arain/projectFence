@@ -30,7 +30,7 @@ from projectfence import __version__, auth
 from projectfence.audit import AuditLog, log_path
 from projectfence.changes import ChangeSet, change_set, write_session_policy
 from projectfence.envcheck import Check, Status, machine_checks
-from projectfence.errors import Category, ProjectFenceError
+from projectfence.errors import Category, Interrupted, ProjectFenceError
 from projectfence.policy import Policy, load
 from projectfence.policy.approval import project_id
 from projectfence.project import find_root, inspect
@@ -230,9 +230,11 @@ def _with_changes(record: Record, changed: int, version: str) -> Record:
 
 
 def _safe_changes(session_dir: Path, root: Path) -> ChangeSet | None:
+    """The change set at the end, or ``None``. A signal here skips only the count: the record must
+    still become ``ended``. The CLI then reports the signal (exit 128 + n)."""
     try:
         return change_set(session_dir, root)
-    except (ProjectFenceError, OSError):
+    except (ProjectFenceError, OSError, Interrupted):
         return None
 
 

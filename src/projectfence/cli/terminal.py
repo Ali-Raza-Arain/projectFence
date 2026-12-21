@@ -1,6 +1,8 @@
 """Terminal rules shared by every command (CLI_SPEC § 1): color and confirmations (T1.4)."""
 
+import contextlib
 import sys
+import termios
 from collections.abc import Mapping, Sequence
 from typing import TextIO
 
@@ -36,6 +38,8 @@ def confirm(
       ``yes_flag`` when the command offers one.
     - ``assume_yes`` is for commands that offer ``--yes`` (only ``discard`` and ``logout`` in the
       MVP). ``apply`` must never pass it: it always asks a human (D39).
+    - What was typed before the question is thrown away: an answer counts only if the question could
+      be read first (owner decision 2026-12-20, M5 review).
     - The question is escaped, because it may contain names from a workspace.
     - ``details`` are lines shown before the question, each escaped to one line. They are shown
       only when there is a terminal to ask.
@@ -53,6 +57,7 @@ def confirm(
             fix,
             Category.USAGE,
         )
+    _forget_input(stdin)
     if stderr is not None:
         for line in details:
             stderr.write(f"{one_line(line)}\n")
@@ -60,6 +65,11 @@ def confirm(
         stderr.flush()
     answer = stdin.readline()
     return answer.strip().lower() in YES_ANSWERS
+
+
+def _forget_input(stdin: TextIO) -> None:
+    with contextlib.suppress(OSError, ValueError, termios.error):  # a test's fake terminal
+        termios.tcflush(stdin.fileno(), termios.TCIFLUSH)
 
 
 def is_terminal(stream: TextIO) -> bool:

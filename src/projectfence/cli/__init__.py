@@ -158,7 +158,7 @@ def _handle(argv: list[str]) -> int:
         try:
             with guard.armed():
                 code = _run(argv)
-        except ProjectFenceError as err:
+        except (ProjectFenceError, Interrupted) as err:
             failure = (err.reports(), err.exit_code)
         except KeyboardInterrupt:  # only if the guard could not install its handlers
             interrupted = Interrupted(signal.SIGINT)
