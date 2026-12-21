@@ -22,6 +22,7 @@ from projectfence.sessions import discard as session_discard
 from projectfence.sessions import lock, records, recovery
 from projectfence.sessions.records import Owner, State
 from projectfence.system.tracker import TRACKER, Tracker
+from projectfence.workspace.copy import remove_session_folder
 from support.workspaces import Session, sample_project
 
 
@@ -207,6 +208,25 @@ def test_an_incomplete_deletion_is_exit_8(
     assert recovery.recover(os.environ).cleaned == []  # its owner is alive
     _die(session)
     assert recovery.recover(os.environ).cleaned == [session.id]
+    assert not session.dir.exists()
+
+
+def test_the_record_goes_last(session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Covers: FR-DIS-001, NFR-REL-002 (part)
+    real = shutil.rmtree
+    record = session.dir / "session.json"
+    deleted: list[Path] = []
+
+    def rmtree(path: Any) -> None:
+        deleted.append(Path(path))
+        assert record.exists()
+        assert Path(path) != session.dir or os.listdir(path) == ["session.json"]
+        real(path)
+
+    rmtree.avoids_symlink_attacks = True  # type: ignore[attr-defined]
+    monkeypatch.setattr(shutil, "rmtree", rmtree)
+    remove_session_folder(os.environ, session.id)
+    assert deleted[-1] == session.dir and len(deleted) > 2
     assert not session.dir.exists()
 
 

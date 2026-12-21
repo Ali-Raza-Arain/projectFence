@@ -209,6 +209,22 @@ def test_planted_git_settings_neither_run_nor_hide(session: Session, tmp_path: P
     assert not mark.exists()
 
 
+def test_planted_attributes_convert_nothing(session: Session) -> None:
+    # Covers: TH-12, NFR-SEC-008, FR-APP-004
+    (session.ws / ".gitattributes").write_text(
+        "a.txt text eol=crlf\nrun.sh ident\nlogo.bin text working-tree-encoding=UTF-16\n"
+    )
+    wanted = {
+        "a.txt": b"one\r\ntwo\r\n",
+        "run.sh": b"$Id: planted $\n",
+        "logo.bin": "two".encode("utf-16"),
+    }
+    for name, data in wanted.items():
+        (session.ws / name).write_bytes(data)
+    new = _new(session, session.build())
+    assert {name: new.get(name) for name in wanted} == wanted
+
+
 def test_git_index_tricks_do_not_hide_a_change(session: Session) -> None:
     # Covers: TH-12
     session.agent_git(["update-index", "--skip-worktree", "a.txt"])
