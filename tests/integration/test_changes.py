@@ -6,6 +6,7 @@ import socket
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -14,6 +15,7 @@ from projectfence.changes import (
     ChangeKind,
     ChangeSet,
     Refused,
+    change_set,
     contents,
 )
 from projectfence.errors import ProjectFenceError
@@ -320,6 +322,23 @@ def test_what_git_will_not_store_is_refused_not_dropped(session: Session) -> Non
     (session.ws / ".GIT").mkdir()
     (session.ws / ".GIT/config").write_text("x\n")
     assert session.refusals() == {".GIT/config": Refused.UNSUPPORTED}
+
+
+def test_a_file_git_does_not_mention_is_refused_not_dropped(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: TH-12
+    (session.ws / "quiet").write_text("x\n")
+    real = change_set.__globals__["baseline_git"]
+
+    def forgetful(folder: Path, args: list[str], **kwargs: Any) -> Any:
+        done = real(folder, args, **kwargs)
+        if "--others" in args:
+            return replace(done, stdout=done.stdout.replace(b"quiet\0", b""))
+        return done
+
+    monkeypatch.setitem(change_set.__globals__, "baseline_git", forgetful)
+    assert session.refusals() == {"quiet": Refused.UNSUPPORTED}
 
 
 def test_an_unreadable_file_is_refused_and_an_unreadable_folder_stops(session: Session) -> None:

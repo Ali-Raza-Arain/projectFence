@@ -75,7 +75,7 @@ def _apply(session: Session, stdin: io.StringIO | None = None) -> tuple[int, str
         code = int(
             apply(session.id, environ=os.environ, stdin=stdin or Answer("y\n"), out=out, err=err)
         )
-    except ProjectFenceError as exc:
+    except (ProjectFenceError, Interrupted) as exc:
         code = exc.exit_code
         err.write(f"{exc.message}\n{exc.fix}\n")
     finally:
@@ -590,6 +590,89 @@ def test_an_edit_during_the_apply_is_not_lost(
     assert _events(session)[-1]["cause"] == "stale"
 
 
+def test_an_edit_of_a_file_already_written_is_not_overwritten(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-APP-006, FR-APP-007, TH-06
+    (session.ws / "a.txt").write_text("agent\n")
+    (session.ws / "run.sh").write_text("agent\n")
+    real = write_mod._put
+
+    def put(root: Path, path: str, *rest: Any) -> None:
+        if path == "run.sh":
+            (root / "a.txt").write_text("mine\n")
+            raise OSError(errno.ENOSPC, "full")
+        real(root, path, *rest)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(write_mod, "_put", put)
+        code, _, err = _apply(session)
+    assert code == ExitCode.ENVIRONMENT and "--restore" in err
+    assert (session.root / "a.txt").read_text() == "mine\n"
+    assert _state(session) is State.APPLYING
+    assert "a.txt" in _restore(session, "n\n")[1]  # and the restore asks
+
+
+def test_other_content_than_reviewed_is_never_written(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-APP-004
+    (session.ws / "a.txt").write_text("agent\n")
+    real = write_mod.contents
+    monkeypatch.setattr(
+        write_mod, "contents", lambda *args: [(change, b"other\n") for change, _ in real(*args)]
+    )
+    monkeypatch.setattr(write_mod, "_put", lambda *_: pytest.fail("written"))
+    assert _apply(session)[0] == ExitCode.REFUSED
+    assert (session.root / "a.txt").read_text() == "one\ntwo\n"
+
+
+def test_the_result_is_checked_after_writing(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-APP-004, NFR-REL-003
+    (session.ws / "a.txt").write_text("agent\n")
+    real = write_mod._put
+
+    def put(root: Path, path: str, *rest: Any) -> None:
+        real(root, path, *rest)
+        (root / path).write_text("damaged\n")
+
+    monkeypatch.setattr(write_mod, "_put", put)
+    code, out, err = _apply(session)
+    assert code == ExitCode.ENVIRONMENT and "applied" not in out and "--restore" in err
+    assert _state(session) is State.APPLYING
+    code, err = _restore(session, "y\n")  # the restore checks its own result too
+    assert code == ExitCode.ENVIRONMENT and "could not be put back" in err
+    assert _state(session) is State.APPLYING
+
+
+def test_an_original_that_changed_is_not_backed_up(session: Session) -> None:
+    # Covers: FR-APP-003, FR-APP-006
+    (session.ws / "a.txt").write_text("agent\n")
+    copied = applying.load_fingerprints(session.dir)
+    assert copied is not None
+    (session.root / "a.txt").write_text("mine\n")
+    with pytest.raises(applying.Stale):
+        applying.prepare(session.root, session.dir, session.build(), copied)
+    assert not (session.dir / "apply").exists()
+
+
+def test_a_removed_folder_comes_back_with_its_mode(session: Session) -> None:
+    # Covers: FR-APP-006, NFR-REL-003
+    (session.ws / "src/app.py").unlink()
+    (session.root / "src").chmod(0o750)
+    before = _tree(session.root)
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(records, "write", _kill_on(State.APPLIED))
+        with pytest.raises(Killed):
+            _apply(session)
+    assert not (session.root / "src").exists()
+    _die(session)
+    assert _restore(session)[0] == 0
+    assert _tree(session.root) == before
+
+
 def test_a_folder_swapped_for_a_link_is_not_followed(
     session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -643,7 +726,8 @@ def test_a_signal_leaves_the_journal_and_says_so(session: Session) -> None:
     assert code == 130
     assert f"put it back with 'projectfence apply {session.id} --restore'" in err
     assert _state(session) is State.APPLYING and _tree(session.root) != before
-    assert _apply(session)[0] == ExitCode.REFUSED  # not on top of a half-done one
+    code, _, err = _apply(session)  # not on top of a half-done one
+    assert code == ExitCode.REFUSED and "an earlier apply" in err and "--restore" in err
     assert _restore(session)[0] == 0
     assert _tree(session.root) == before
 
@@ -691,6 +775,21 @@ def test_restore_asks_before_it_overwrites_an_edit(session: Session, answer: str
         assert "nothing was restored; the backup is kept" in err
         assert _tree(session.root) == half and _state(session) is State.APPLYING
         assert (session.dir / "apply/journal.json").exists()
+
+
+def test_restore_says_when_it_will_delete_a_file(session: Session) -> None:
+    # Covers: FR-APP-007
+    _agent_works(session)
+    before = _tree(session.root)
+    _interrupt(session, 14)
+    (session.root / "src/main.py").write_text("mine\n")
+    code, err = _restore(session, "y\n")
+    assert code == 0
+    assert (
+        "  src/main.py (will be deleted: it was not there before the apply)\n"
+        "Overwrite or delete 1 edited file to put the project back? [y/N] " in err
+    )
+    assert _tree(session.root) == before
 
 
 def test_restore_needs_a_terminal_only_to_ask(session: Session) -> None:

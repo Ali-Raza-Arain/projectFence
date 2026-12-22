@@ -298,3 +298,17 @@ def test_signal_during_the_session_still_ends_it(
     assert fake.stopped == 1
     assert next(e for e in events(environ, sid) if e["event"] == "sandbox.ended")["how"] == "signal"
     assert (records.sessions_folder(environ) / sid / "workspace" / "a.txt").exists()
+
+
+def test_a_signal_during_the_count_still_ends_the_session(
+    project: Path, environ: dict[str, str], fake: FakeSandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-SES-003, FR-SES-005
+    def interrupted(*_: Any) -> None:
+        raise Interrupted(signal.SIGINT)
+
+    monkeypatch.setattr(run_mod, "change_set", interrupted)
+    ended = start(project, environ, fake, FakeUi())
+    record = records.read(environ, ended.session_id)
+    assert record.state is State.ENDED and record.changed_files == -1
+    assert end_lines(ended)[0].startswith(f"session {ended.session_id} ended")

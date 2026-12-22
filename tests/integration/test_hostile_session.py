@@ -47,8 +47,9 @@ def session(tmp_path: Path) -> Session:
     return made
 
 
-def _cli(cwd: Path, *args: str, answer: str = "y\n") -> tuple[int, bytes]:
-    """Run ProjectFence on a terminal. Returns its exit code and everything the terminal got."""
+def _cli(cwd: Path, *args: str, early: str = "", answer: str = "y\n") -> tuple[int, bytes]:
+    """Run ProjectFence on a terminal: ``early`` is typed before it starts, ``answer`` once it asks.
+    Returns its exit code and everything the terminal got."""
     main_fd, side_fd = pty.openpty()
     environ = {**os.environ, "PAGER": "", "NO_COLOR": "1", "TERM": "dumb"}
     process = subprocess.Popen(
@@ -61,8 +62,9 @@ def _cli(cwd: Path, *args: str, answer: str = "y\n") -> tuple[int, bytes]:
         start_new_session=True,
     )
     os.close(side_fd)
-    os.write(main_fd, answer.encode())
+    os.write(main_fd, early.encode())
     seen = b""
+    asked = False
     deadline = time.monotonic() + 30
     try:
         while time.monotonic() < deadline:
@@ -74,6 +76,9 @@ def _cli(cwd: Path, *args: str, answer: str = "y\n") -> tuple[int, bytes]:
                 if not data:
                     break
                 seen += data
+                if not asked and b"[y/N] " in seen:
+                    asked = True
+                    os.write(main_fd, answer.encode())
         return process.wait(timeout=5), seen.replace(b"\r\n", b"\n")
     finally:
         process.kill()
@@ -187,6 +192,16 @@ def test_hostile_names_and_programs_are_only_data(session: Session, tmp_path: Pa
     assert _tree(session.root / ".git") == git_before
     assert not mark.exists() and not list(tmp_path.rglob("RAN"))
     assert not session.dir.exists()
+
+
+@pytest.mark.parametrize("command", ["apply", "discard"])
+def test_an_answer_typed_before_the_question_does_not_count(session: Session, command: str) -> None:
+    # Covers: FR-APP-001, FR-DIS-001
+    (session.ws / "a.txt").write_text("agent\n")
+    before = _tree(session.root)
+    code, seen = _cli(session.root, command, early="y\ny\ny\n", answer="\n")
+    assert code == 0 and b"nothing was" in seen, seen
+    assert _tree(session.root) == before and session.ws.is_dir()
 
 
 def test_newer_work_of_the_developer_wins(session: Session) -> None:

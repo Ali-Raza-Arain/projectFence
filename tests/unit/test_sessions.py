@@ -419,6 +419,20 @@ def test_recovery_message() -> None:
 # --- the CLI: every command recovers, `check` does not -------------------------------------
 
 
+def test_a_signal_during_the_recovery_stops_the_command(
+    environ: dict[str, str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Covers: FR-SES-003, FR-SES-004
+    record = make_session(environ, State.RUNNING, dead_owner())
+    for name, value in environ.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(recovery, "remove_sandbox", lambda *_: os.kill(os.getpid(), signal.SIGINT))
+    assert main(["list", "--all"]) == 130
+    captured = capsys.readouterr()
+    assert captured.out == "" and "interrupted by SIGINT" in captured.err
+    assert records.read(environ, record.id).state is State.STALE  # the next command tries again
+
+
 def test_next_command_recovers_but_check_does_not(
     environ: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
