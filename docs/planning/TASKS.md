@@ -18,7 +18,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 · Source: [ROADMAP
 ProjectFence itself never needs root (N3). Installing system packages for a spike does: that is a
 👤 step.
 
-M0 to M5 are detailed (M3 and M4 since T0.8, M5 since 2026-12-19). M6 is an outline.
+M0 to M6 are detailed (M3 and M4 since T0.8, M5 since 2026-12-19, M6 since 2026-12-21).
 
 ---
 
@@ -641,14 +641,89 @@ Owner decisions for this milestone: 2026-12-19, recorded in the specs each task 
     is restored;
   - each threat has a test that fails when its control is removed.
 
-## M6 — Audit, escape suite and docs (outline)
+## M6 — Audit, escape suite and docs
 
-- [ ] **T6.1** Complete the audit events (SESSION_SPEC § 6) across components. Covers:
-  FR-AUD-001, FR-AUD-004.
-- [ ] **T6.2** 🧪 Complete the escape suite and write the instructions for users. Covers:
-  FR-VER-001 – 003, SC-1.
-- [ ] **T6.3** README and user guide (only what exists), with the known limits. Covers:
-  NFR-DOC-001, NFR-DOC-002, NFR-SEC-007.
-- [ ] **T6.4** Trace script in strict mode in CI. Covers: NFR-MNT-001.
-- [ ] **T6.5** 👤 Two weeks of daily use, with a damage log. Covers: SC-3.
-- [ ] **T6.6** 👤 Release checklist, then 0.1.0. Covers: NFR-COMP-001.
+Owner decisions for this milestone: 2026-12-21. Each task puts its part into the specs.
+
+### [ ] T6.1 Complete the audit events
+- **Depends:** T4.5, T5.5 · **Covers:** FR-AUD-001, FR-AUD-004
+- **Files:** `src/projectfence/sessions/`, `src/projectfence/cli/`, `src/projectfence/audit/`,
+  SESSION_SPEC § 6.2, tests
+- **Do:**
+  - New event `session.failed` with `exit_code`: the session ended before the agent started.
+  - `sandbox.ended` says `error` when an error, not a signal, ended the wait. Today it says
+    `signal` for both.
+  - Write `cleanup.failed` for what `run` or a recovery could not remove. Today only `apply` and
+    `discard` write it.
+  - Write `internal.error` when a session's command hits a bug. Today nothing writes it.
+  - The log must still be open for these events, and closed after them.
+- **Acceptance:**
+  - every event in SESSION_SPEC § 6.2 is written by a test that runs the real code path;
+  - once a session's log is open, every way the session can end leaves an end event, except a
+    SIGKILL, which the next command records;
+  - a log that cannot be written changes neither the cleanup nor the exit code;
+  - the log is still there, and unchanged by the deletion, after apply and discard;
+  - no exception message reaches the log.
+
+### [ ] T6.2 🧪 Complete the escape suite
+- **Depends:** T4.8, T5.6
+- **Covers:** FR-VER-001, FR-VER-002, FR-VER-003, NFR-SEC-001, SC-1
+- **Threats:** all; new in the sandbox: TH-02, TH-03, TH-07, TH-11, TH-12, TH-14, TH-23
+- **Files:** `tests/escape/`, `tests/support/`, `Makefile`, TESTING_STRATEGY § 2 and § 7
+- **Do:**
+  - Add the missing attacks, through the real `projectfence run`:
+    - read an excluded file, and look for its text and for git history;
+    - write a read-only path;
+    - plant git settings, hooks, `.gitattributes`, control characters and a symlink to a host
+      file, then run `review` and `apply` on the result;
+    - start with a changed policy that nobody approved.
+  - Add `make escape`: it runs the sandbox attacks and the host-side attacks (integration and unit
+    tests), then prints one line per threat of SECURITY_MODEL § 3: PASS, FAIL or NOT RUN.
+  - Refuse to run as root.
+- **Acceptance:**
+  - every attack in FR-VER-003 and every threat maps to at least one test in the report;
+  - a skipped test or a missing runtime gives NOT RUN and a non-zero exit, never PASS;
+  - each new attack is shown to fail with its control removed (`tests/escape/mutation_run.py`);
+  - the owner's run passes as a normal user, and its output is recorded.
+
+### [ ] T6.3 README and user guide
+- **Depends:** T6.1, T6.2 · **Covers:** NFR-DOC-001, NFR-DOC-002, NFR-SEC-007
+- **Files:** `README.md`, `docs/USER_GUIDE.md`, `docs/README.md`, tests
+- **Do:** write both.
+  - README, short: what it is, requirements, install, a first session, what is **not** protected.
+  - Guide: the policy, every command, the network, login, files and logs, recovery,
+    troubleshooting, and how to run the escape suite.
+- **Acceptance:**
+  - the README names every item of SECURITY_MODEL § 4 and every limit in NFR-DOC-002, and a test
+    fails if an item is missing;
+  - a test compares the commands and options in the guide with the real CLI;
+  - every command shown was run as written, in a sample project;
+  - planned work is marked as planned.
+
+### [ ] T6.4 Strict trace in CI
+- **Depends:** T6.2, T6.3 · **Covers:** NFR-MNT-001
+- **Files:** `scripts/trace.py`, `Makefile`, `.github/workflows/ci.yml`, NFR-MNT-001,
+  TESTING_STRATEGY § 5, tests
+- **Do:**
+  - `--strict` exits 1 for a MUST requirement or threat with no test, one named only with
+    `(part)` or `(helper)`, and a tag with an unknown ID.
+  - A short exception table in TESTING_STRATEGY § 5: the ID, the reason, and the release
+    checklist step that proves it. The candidates are NFR-COMP-001 and NFR-COMP-002.
+- **Acceptance:**
+  - strict mode passes on the repository and runs in CI;
+  - each kind of gap makes it fail, in a test;
+  - an exception with no reason or step, for an unknown ID, or no longer needed is an error.
+
+### [ ] T6.5 👤 Two weeks of daily use
+- **Depends:** T6.1 – T6.4, and the M6 milestone review · **Covers:** SC-3
+- **Do:** the owner uses ProjectFence on real projects for two weeks. The log has one line per day:
+  sessions, problems, damage (as PRD § 10 defines it). No project names or paths in it.
+- **Acceptance:** two weeks are logged with no damage. Every problem is fixed or has an owner
+  decision. If there is damage, the owner decides whether the two weeks start again.
+
+### [ ] T6.6 👤 Release 0.1.0
+- **Depends:** T6.5 · **Covers:** NFR-COMP-001, NFR-COMP-002, SC-1
+- **Files:** `docs/engineering/RELEASE_CHECKLIST.md`, `CHANGELOG.md`, `pyproject.toml`
+- **Do:** work through the release checklist, including `make escape` on a clean Ubuntu 24.04 x86_64
+  machine. The owner tags, publishes and makes the repository public.
+- **Acceptance:** every item of the checklist is ticked, with evidence.
