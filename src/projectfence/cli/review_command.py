@@ -20,6 +20,7 @@ from projectfence.cli.terminal import is_terminal, use_color
 from projectfence.errors import ExitCode
 from projectfence.project import current_folder, find_root
 from projectfence.sessions.lookup import find_session, require_finished, session_dir
+from projectfence.system.tracker import TRACKER
 
 
 def _log(session_id: str, built: ChangeSet, environ: Mapping[str, str], err: TextIO) -> None:
@@ -36,6 +37,7 @@ def review(
 ) -> ExitCode:
     record = find_session(environ, given, lambda: find_root(current_folder()))
     require_finished(record)
+    TRACKER.session = record.id
     folder = session_dir(environ, record)
     built = change_set(folder, Path(record.project_root))
     diff = readable(folder, built)

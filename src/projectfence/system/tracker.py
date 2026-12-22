@@ -13,6 +13,9 @@ Rules:
 - ``Handle.release`` takes a resource off the list without undoing it: it was removed normally,
   or it is meant to stay (the workspace once the sandbox has started, ARCHITECTURE § 11).
 
+``Tracker.session`` is the session the command works on, if any. The CLI writes a bug or a failed
+cleanup into that session's audit log after the teardown (T6.1).
+
 ``TRACKER`` is the one process-wide tracker (CODING_STANDARDS § 2 allows this global). The CLI
 tears it down after every command.
 """
@@ -56,6 +59,7 @@ class Tracker:
 
     def __init__(self) -> None:
         self._entries: list[_Entry] = []
+        self.session: str | None = None
 
     def register(self, name: str, undo: Callable[[], None]) -> Handle:
         """Register ``undo`` for the resource ``name``, before the resource is created."""

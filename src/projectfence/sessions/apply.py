@@ -29,6 +29,7 @@ from projectfence.policy.approval import project_id
 from projectfence.sessions import lock, records
 from projectfence.sessions.lookup import session_dir
 from projectfence.sessions.records import BadRecord, Record, State
+from projectfence.system.tracker import TRACKER
 from projectfence.workspace import Fingerprint
 from projectfence.workspace.copy import remove_session_folder
 
@@ -58,6 +59,7 @@ def lock_session(environ: Mapping[str, str], record: Record) -> Opened:
     """Lock the project of ``record`` (exit 7 if a session or an apply runs there), then read the
     record again: it may have changed before the lock was taken."""
     root = Path(record.project_root)
+    TRACKER.session = record.id
     lock.acquire(environ, project_id(root))
     try:
         record = records.read(environ, record.id)
@@ -169,8 +171,7 @@ def log(audit: AuditLog | None, event: str, **fields: object) -> None:
     """Log an outcome. The project is already written or restored: a full disk must not turn that
     into a failure."""
     if audit is not None:
-        with contextlib.suppress(OSError):
-            audit.write(event, **fields)
+        audit.try_write(event, **fields)
 
 
 def finish(environ: Mapping[str, str], record: Record, audit: AuditLog) -> None:

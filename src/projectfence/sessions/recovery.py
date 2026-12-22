@@ -17,15 +17,17 @@ For each kept session:
   without the user asking (FR-APP-007, T5.4).
 - A record that cannot be read is reported and left as is. An empty folder is removed.
 
+Each recovery is in the session's audit log, and so is each thing that could not be removed (T6.1).
+
 Podman is used only for those sessions, never on every command (owner decision 2026-12-14).
 A sandbox that cannot be removed is reported; the session stays ``stale`` for the next try.
 """
 
 import contextlib
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 
-from projectfence.audit import AuditLog
+from projectfence.audit import AuditLog, log_path
 from projectfence.errors import Category, ProjectFenceError
 from projectfence.gateway.server import remove_leftover
 from projectfence.sandbox import podman
@@ -58,11 +60,38 @@ def _alive(record: Record) -> bool:
     return records.owner_alive(record.owner)
 
 
+class _Left(Exception):
+    """Something could not be removed: a fixed name for it, and the type of the error."""
+
+    def __init__(self, resource: str, error: str) -> None:
+        super().__init__(resource)
+        self.resource = resource
+        self.error = error
+
+
+@contextlib.contextmanager
+def _removing(resource: str) -> Iterator[None]:
+    try:
+        yield
+    except (ProjectFenceError, OSError) as exc:
+        raise _Left(resource, type(exc).__name__) from None
+
+
+def _clean_running(environ: Mapping[str, str], session_id: str, remove: RemoveSandbox) -> None:
+    with _removing("sandbox"):
+        remove(session_id, environ)
+    with _removing("gateway folder"):
+        remove_leftover(environ, session_id)
+
+
 def _clean_setup(environ: Mapping[str, str], record: Record, remove: RemoveSandbox) -> None:
     if record.state in (State.READY, State.FAILED):
-        remove(record.id, environ)
-    remove_leftover(environ, record.id)
-    remove_session_folder(environ, record.id)
+        with _removing("sandbox"):
+            remove(record.id, environ)
+    with _removing("gateway folder"):
+        remove_leftover(environ, record.id)
+    with _removing("session folder"):
+        remove_session_folder(environ, record.id)
 
 
 def _removed_empty(environ: Mapping[str, str], session_id: str) -> bool:
@@ -75,11 +104,11 @@ def _removed_empty(environ: Mapping[str, str], session_id: str) -> bool:
     return True
 
 
-def _log_recovered(environ: Mapping[str, str], session_id: str) -> None:
-    """Note it in the session's audit log. A log that cannot be written stops nothing: the sandbox
-    is already gone, and the terminal message still comes (owner decision 2026-12-19)."""
+def _log(environ: Mapping[str, str], session_id: str, event: str, **fields: object) -> None:
+    """Note it in the session's audit log. A log that cannot be written stops nothing: the
+    recovery goes on, and the terminal message still comes (owner decision 2026-12-19)."""
     with contextlib.suppress(ProjectFenceError, OSError), AuditLog.open(session_id, environ) as log:
-        log.write("session.recovered")
+        log.write(event, **fields)
 
 
 def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) -> Report:
@@ -96,26 +125,30 @@ def recover(environ: Mapping[str, str], *, remove: RemoveSandbox | None = None) 
             setup = record.state in (State.CREATING, State.READY, State.FAILED)
             if setup and not _alive(record):
                 _clean_setup(environ, record, remove)
+                if record.state is not State.FAILED and log_path(session_id, environ).exists():
+                    _log(environ, session_id, "session.recovered")  # killed before it could say so
                 report.cleaned.append(session_id)
             elif record.state is State.APPLYING and not _alive(record):
                 report.interrupted.append(record)
             elif record.state in (State.APPLIED, State.DISCARDED) and not _alive(record):
-                remove_session_folder(environ, session_id)
+                with _removing("session folder"):
+                    remove_session_folder(environ, session_id)
                 report.cleaned.append(session_id)
             elif record.state is State.RUNNING and not _alive(record):
                 record = record.moved_to(State.STALE)
                 records.write(environ, record)
-                remove(session_id, environ)
-                remove_leftover(environ, session_id)
+                _clean_running(environ, session_id, remove)
                 records.write(environ, record.moved_to(State.ENDED))
-                _log_recovered(environ, session_id)
+                _log(environ, session_id, "session.recovered")
                 report.recovered.append(session_id)
             elif record.state is State.STALE:  # an earlier removal failed: try again
-                remove(session_id, environ)
-                remove_leftover(environ, session_id)
+                _clean_running(environ, session_id, remove)
                 records.write(environ, record.moved_to(State.ENDED))
-                _log_recovered(environ, session_id)
+                _log(environ, session_id, "session.recovered")
                 report.recovered.append(session_id)
+        except _Left as left:
+            _log(environ, session_id, "cleanup.failed", resource=left.resource, error=left.error)
+            report.left.append(session_id)
         except (ProjectFenceError, OSError):
             report.left.append(session_id)
     return report

@@ -14,13 +14,16 @@ Recovery (step 2) runs in the CLI before every command. Here, in order:
 
 Every step registers what it creates with the tracker, so any failure or signal tears it down.
 A failure before the agent starts marks the session ``failed`` and removes its folder (no agent
-work exists). Once the agent has started, the workspace is always kept (N1).
+work exists). Once the agent has started, the workspace is always kept (N1). The audit log gets
+``session.failed``, or ``sandbox.ended`` once the agent may have started; the CLI adds bugs and
+failed cleanups after the teardown (T6.1).
 
 Only the CLI writes to the terminal: lines go out through ``Ui``.
 """
 
 import contextlib
 import os
+import signal
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -30,7 +33,7 @@ from projectfence import __version__, auth
 from projectfence.audit import AuditLog, log_path
 from projectfence.changes import ChangeSet, change_set, write_session_policy
 from projectfence.envcheck import Check, Status, machine_checks
-from projectfence.errors import Category, Interrupted, ProjectFenceError
+from projectfence.errors import Category, ExitCode, Interrupted, ProjectFenceError, signal_exit_code
 from projectfence.policy import Policy, load
 from projectfence.policy.approval import project_id
 from projectfence.project import find_root, inspect
@@ -142,6 +145,7 @@ def run_session(
     _announce(ui, session_id, root, policy, version, plan)
     audit = AuditLog.open(session_id, environ)
     tracker.register("audit log", audit.close)
+    tracker.session = session_id
     try:
         audit.write("session.created", project_root=str(root), projectfence_version=__version__)
         _log_policy(audit, policy, plan)
@@ -178,8 +182,9 @@ def run_session(
 
         def mark_running() -> None:
             nonlocal record
-            record = record.moved_to(State.RUNNING)
-            records.write(environ, record)
+            running = record.moved_to(State.RUNNING)
+            records.write(environ, running)
+            record = running  # only once it is on disk: until then, nothing has started
             folder.release()  # from here on the workspace is always kept (N1)
 
         audit.write(
@@ -190,31 +195,37 @@ def run_session(
             cpus=policy.limits.cpus,
         )
         sandbox = open_sandbox(spec, environ, tracker=tracker, before_attach=mark_running)
-    except BaseException:
+    except BaseException as exc:
         if record.state in (State.CREATING, State.READY):
+            audit.try_write("session.failed", exit_code=_exit_code(exc))
             _fail(environ, record)
+        else:  # the agent was about to start, or just had
+            audit.try_write("sandbox.ended", how=_how(exc), code=-1)
         raise
 
     # 9 and 10: wait, then tear down in order, whatever happens.
     code = -1
-    finished = False
+    how = "exit"
     changed = -1
     try:
         code = podman.wait(sandbox)
-        finished = True
+    except BaseException as exc:
+        how = _how(exc)
+        raise
     finally:
-        how = "exit" if finished else "signal"
         try:
             podman.stop(sandbox)
             gateway.stop()
         finally:
+            logged = audit.try_write("sandbox.ended", how=how, code=code)
             built = _safe_changes(session_dir, root)
             changed = -1 if built is None else len(built.changes)
             record = record.moved_to(State.ENDED)
             records.write(environ, _with_changes(record, changed, version))
-            audit.write("sandbox.ended", how=how, code=code)
             if built is not None:
-                audit.write("changes.summary", **built.counts())
+                logged = audit.try_write("changes.summary", **built.counts()) and logged
+    if not logged:
+        ui.line("warning: the end of the session could not be written to the audit log")
     return Ended(
         session_id,
         changed,
@@ -223,6 +234,19 @@ def run_session(
         log_path(session_id, environ),
         empty=built is not None and not built.changes and not built.refusals,
     )
+
+
+def _how(exc: BaseException) -> str:
+    return "signal" if isinstance(exc, Interrupted | KeyboardInterrupt) else "error"
+
+
+def _exit_code(exc: BaseException) -> int:
+    """The code the CLI exits with for ``exc`` (``cli.main``)."""
+    if isinstance(exc, ProjectFenceError | Interrupted):
+        return int(exc.exit_code)
+    if isinstance(exc, KeyboardInterrupt):
+        return signal_exit_code(signal.SIGINT)
+    return int(ExitCode.INTERNAL)
 
 
 def _with_changes(record: Record, changed: int, version: str) -> Record:

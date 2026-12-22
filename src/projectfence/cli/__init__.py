@@ -13,9 +13,10 @@ import sys
 from typing import NoReturn
 
 from projectfence import __version__
+from projectfence.audit import AuditLog
 from projectfence.cli.apply_command import APPLY
 from projectfence.cli.check_command import CHECK
-from projectfence.cli.crash import describe_exception, write_crash_log
+from projectfence.cli.crash import audit_fields, describe_exception, write_crash_log
 from projectfence.cli.discard_command import DISCARD
 from projectfence.cli.init_command import INIT
 from projectfence.cli.list_command import LIST
@@ -124,6 +125,19 @@ def _internal_fix(exc: BaseException) -> str:
     return f"please report it; the details were saved to {path}"
 
 
+def _log_problems(bug: Exception | None, leftovers: list[Leftover]) -> None:
+    """Write a bug, and what could not be removed, into the log of the command's session. The
+    teardown has closed that log, so it is opened again. Best effort: the terminal says it too."""
+    session, TRACKER.session = TRACKER.session, None
+    if session is None or (bug is None and not leftovers):
+        return
+    with contextlib.suppress(Exception), AuditLog.open(session, os.environ) as log:
+        if bug is not None:
+            log.write("internal.error", **audit_fields(bug, os.environ.get("HOME", "")))
+        for item in leftovers:
+            log.write("cleanup.failed", resource=item.name, error=item.error)
+
+
 def _cleanup_failure(leftovers: list[Leftover]) -> tuple[str, str]:
     names = ", ".join(leftover.name for leftover in leftovers)
     return f"cleanup failed; still there: {names}", "remove them by hand"
@@ -154,6 +168,8 @@ def _handle(argv: list[str]) -> int:
     never the teardown or the report.
     """
     failure: tuple[list[tuple[str, str]], int] | None = None
+    bug: Exception | None = None
+    TRACKER.session = None
     with SignalGuard() as guard:
         try:
             with guard.armed():
@@ -164,8 +180,10 @@ def _handle(argv: list[str]) -> int:
             interrupted = Interrupted(signal.SIGINT)
             failure = (interrupted.reports(), interrupted.exit_code)
         except Exception as exc:  # a bug: type and code locations go only to the crash log
+            bug = exc
             failure = ([(_INTERNAL_MESSAGE, _internal_fix(exc))], ExitCode.INTERNAL)
         leftovers = TRACKER.teardown()
+        _log_problems(bug, leftovers)
         if failure is None and guard.received is not None:  # arrived after the command ended
             late = Interrupted(guard.received)
             failure = (late.reports(), late.exit_code)

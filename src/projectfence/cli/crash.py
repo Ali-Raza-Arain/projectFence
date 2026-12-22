@@ -22,8 +22,9 @@ import projectfence
 from projectfence.system.files import create_private_file, private_dir
 from projectfence.system.xdg import APP, state_home
 
-__all__ = ["describe_exception", "state_home", "write_crash_log"]
+__all__ = ["audit_fields", "describe_exception", "state_home", "write_crash_log"]
 
+MAX_AUDIT_FRAMES = 20  # endless recursion must not fill the log
 _PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(projectfence.__file__)))
 
 
@@ -43,6 +44,23 @@ def _short_path(name: str, home: str) -> str:
     return name
 
 
+def _kind(exc: BaseException) -> str:
+    return f"{type(exc).__module__}.{type(exc).__qualname__}"
+
+
+def locations(exc: BaseException, home: str = "") -> list[str]:
+    """The stack frames of ``exc``, outermost first: file, line and function, no source."""
+    frames = traceback.StackSummary.extract(
+        traceback.walk_tb(exc.__traceback__), lookup_lines=False
+    )
+    return [f"{_short_path(item.filename, home)}:{item.lineno} in {item.name}" for item in frames]
+
+
+def audit_fields(exc: BaseException, home: str = "") -> dict[str, object]:
+    """The fields of the ``internal.error`` event: the innermost frames, never the message."""
+    return {"error_type": _kind(exc), "locations": locations(exc, home)[-MAX_AUDIT_FRAMES:]}
+
+
 def describe_exception(exc: BaseException, home: str = "") -> str:
     """Describe ``exc`` and its chain by type and stack frames only: no messages, no source."""
     chain: list[BaseException] = []
@@ -54,13 +72,8 @@ def describe_exception(exc: BaseException, home: str = "") -> str:
         )
     blocks = []
     for item in reversed(chain):  # oldest first, as Python prints it
-        kind = type(item)
-        lines = [f"{kind.__module__}.{kind.__qualname__} (message withheld)"]
-        frames = traceback.StackSummary.extract(
-            traceback.walk_tb(item.__traceback__), lookup_lines=False
-        )
-        for frame in frames:
-            lines.append(f"  {_short_path(frame.filename, home)}:{frame.lineno} in {frame.name}")
+        lines = [f"{_kind(item)} (message withheld)"]
+        lines += [f"  {where}" for where in locations(item, home)]
         blocks.append("\n".join(lines))
     return "\n\nwhich led to:\n".join(blocks) + "\n"
 

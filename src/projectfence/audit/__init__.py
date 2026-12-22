@@ -52,6 +52,7 @@ _COUNTS = (
 # SESSION_SPEC § 6.2. A name ending in "?" is optional.
 EVENTS: dict[str, dict[str, FieldType]] = {
     "session.created": {"project_root": "str", "projectfence_version": "str"},
+    "session.failed": {"exit_code": "count"},
     "session.recovered": {},
     "warning": {"kind": "str", "path": "str"},
     "policy.loaded": {
@@ -230,6 +231,15 @@ class AuditLog:
             if self._fd < 0:
                 raise ValueError("the audit log is closed")
             write_all(self._fd, (line + "\n").encode("ascii"))
+
+    def try_write(self, event: str, /, **fields: object) -> bool:
+        """``write``, for an outcome that has already happened: a log that cannot be written (a full
+        disk) must change neither the cleanup nor the exit code. Returns whether it was written."""
+        try:
+            self.write(event, **fields)
+        except OSError:
+            return False
+        return True
 
     def close(self) -> None:
         """Close the log. Safe to call more than once."""
