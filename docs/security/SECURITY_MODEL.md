@@ -5,8 +5,7 @@ Sources: [PRD](../PRD.md), [requirements](../requirements/), [architecture](../a
 ADR-0003 to ADR-0009
 
 > This is the target security model. The copy, the policy, the sandbox and the network gateway are
-> implemented (M1 – M4); review and apply are written (T5.1 – T5.4) and get their attack tests and
-> milestone review at the end of M5 (TH-06, 08, 12 – 15, 22 in part). Every
+> implemented (M1 – M4), and so are review, apply and discard (M5). Every
 > control below must be proven by a test before the first release (SC-1).
 
 ## 1. What ProjectFence protects
@@ -107,6 +106,9 @@ The docs and the README must state these plainly (NFR-SEC-007, NFR-DOC-002).
    So hostile content in one session can steer, or run code in, a later one: inside the sandbox
    only, never on the host, and never in another project. Discarding a session does not undo it;
    deleting the project's folder under `claude/` in ProjectFence's data folder does.
+12. **A very small gap at apply time.** Each file is looked at right before it is replaced. An edit
+    saved in the instant between the two is lost; no file system call closes that gap. A replaced
+    file is also a new file: hard links are split, and ACLs and extended attributes are not kept.
 
 ## 5. Security rules for contributors
 

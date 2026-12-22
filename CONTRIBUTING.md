@@ -3,7 +3,7 @@
 Thank you for helping. ProjectFence is a security tool. A boundary that holds matters more than
 any feature, and honesty about what is not protected matters more than polish.
 
-> **Status:** early development. The setup below works since T1.1; `review`, `apply` and `discard` do not exist yet.
+> **Status:** early development. Every command exists; nothing is released yet.
 
 ## Development setup
 

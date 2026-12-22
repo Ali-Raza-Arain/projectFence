@@ -54,6 +54,8 @@ escape those too, so each message stays exactly two lines.
 
 **Confirmations.**
 - A confirmation is read from the terminal and needs `y` or `yes`. The default is "no".
+- What was typed before the question is thrown away: an answer counts only after the question is
+  shown (owner decision 2026-12-20, M5 review).
 - If stdin is not a terminal, a command that needs a confirmation fails with exit 2, unless it
   offers `--yes`.
 - In the MVP, only `discard` and `logout` offer `--yes`. `apply` always asks, because promise 1
@@ -296,7 +298,8 @@ session, points to `projectfence discard <id>`, and exits with 0 (owner decision
 `--restore`: if an earlier apply of that session was interrupted (a journal exists), it restores
 the backed-up originals (FR-APP-007). A file that is neither the backed-up version nor the one
 being applied was edited after the crash, or is half-written. Such files are named, and the user
-is asked before they are overwritten. "No" changes nothing and keeps the backup (owner decision
+is asked before they are overwritten. A file at a path that was free before the apply would be
+deleted, and the list says so (owner decision 2026-12-20). "No" changes nothing and keeps the backup (owner decision
 2026-12-19). Without an ID, it takes the newest interrupted apply of the current project. If there
 is nothing to restore, it says so and exits with 0. If the audit log cannot be written, it warns
 and goes on (owner decisions 2026-12-20).

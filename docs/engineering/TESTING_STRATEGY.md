@@ -3,7 +3,7 @@
 Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [requirements](../requirements/), [security model](../security/SECURITY_MODEL.md), D42
 
-> This is how ProjectFence is tested. The apply and review tests come with M5.
+> This is how ProjectFence is tested. The instructions for users to run the escape suite come with M6.
 
 ## 1. Goals
 

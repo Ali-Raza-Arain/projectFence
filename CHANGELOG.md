@@ -237,6 +237,12 @@ All notable changes to this project are documented here. The format follows
   (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
 
 ### Fixed
+- Ctrl+C (or SIGTERM, SIGHUP) could be swallowed, and the command went on: for example while leftover
+  sessions were recovered, or while `podman` or `git` was looked up. It now always stops the command
+  (M5 review).
+- Text typed before a question no longer answers it. `apply` could be approved before its summary
+  was on the screen (M5 review).
+- `apply --restore` says when it will delete a file that was made after the crash (M5 review).
 - A removal of a session folder that was killed could leave files behind for good, if the session's
   record was deleted first. The record now goes last, and the next command finishes the removal (T5.6).
 - The sandbox no longer gets a copy of the host's `/etc/hosts`, which held the computer's name and

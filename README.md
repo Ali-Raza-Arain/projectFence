@@ -2,9 +2,10 @@
 
 > **Status: early development, not released.** Sessions run (`init`, `check`, `run`, `list`, `logout`
 > and `update`), and the agent's changes can be reviewed and applied (`review`, `apply`) or
-> thrown away (`discard`). The design documents describe what is planned.
+> thrown away (`discard`). [FEATURES](docs/FEATURES.md) says what is still
+> planned.
 
-ProjectFence is a planned local command-line tool for Linux. It will run Claude
+ProjectFence is a local command-line tool for Linux, in development. It runs Claude
 Code on a protected copy of your project:
 
 - **Files you mark as secret never enter the sandbox.** Common ones (`.env`, keys, `secrets/`)
