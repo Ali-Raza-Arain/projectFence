@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from projectfence.audit import log_path
+from projectfence.audit import AuditLog, log_path
 from projectfence.cli import check_command, main
 from projectfence.errors import Category, ProjectFenceError
 from projectfence.sessions import lock, records, recovery
@@ -292,6 +292,52 @@ def test_a_recovery_is_in_the_audit_log(environ: dict[str, str], state: State) -
     recovery.recover(environ, remove=Removals())
     (line,) = log_path(record.id, environ).read_text().splitlines()
     assert json.loads(line)["event"] == "session.recovered"
+
+
+def logged(environ: Mapping[str, str], session_id: str) -> list[dict[str, str]]:
+    lines = log_path(session_id, environ).read_text().splitlines()
+    return [{k: v for k, v in json.loads(x).items() if k not in ("ts", "session")} for x in lines]
+
+
+@pytest.mark.parametrize("state", [State.CREATING, State.READY])
+def test_a_killed_setup_is_in_its_log_once(environ: dict[str, str], state: State) -> None:
+    # Covers: FR-SES-004, FR-AUD-001 (part)
+    record = make_session(environ, state, dead_owner())
+    unlogged = make_session(environ, state, dead_owner())  # killed before it had a log
+    failed = make_session(environ, State.FAILED, dead_owner())  # its log already says so
+    for item in (record, failed):
+        AuditLog.open(item.id, environ).close()
+    recovery.recover(environ, remove=Removals())
+    recovery.recover(environ, remove=Removals())
+    assert logged(environ, record.id) == [{"event": "session.recovered"}]
+    assert logged(environ, failed.id) == []
+    assert not log_path(unlogged.id, environ).exists()
+
+
+@pytest.mark.parametrize("state", [State.READY, State.FAILED, State.RUNNING, State.STALE])
+def test_a_sandbox_the_recovery_cannot_remove_is_logged(
+    environ: dict[str, str], state: State
+) -> None:
+    # Covers: FR-AUD-001 (part), NFR-REL-001 (part)
+    record = make_session(environ, state, dead_owner())
+    recovery.recover(environ, remove=Removals(fail=True))
+    failed = {"event": "cleanup.failed", "resource": "sandbox", "error": "ProjectFenceError"}
+    assert logged(environ, record.id) == [failed]
+
+
+@pytest.mark.parametrize("state", [State.CREATING, State.APPLIED, State.DISCARDED])
+def test_a_folder_the_recovery_cannot_remove_is_logged(
+    environ: dict[str, str], state: State, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-AUD-001 (part)
+    def fail(environ: Mapping[str, str], session_id: str) -> None:
+        raise PermissionError("obviously-fake message text")
+
+    record = make_session(environ, state, dead_owner())
+    monkeypatch.setattr(recovery, "remove_session_folder", fail)
+    assert recovery.recover(environ, remove=Removals()).left == [record.id]
+    left = {"event": "cleanup.failed", "resource": "session folder", "error": "PermissionError"}
+    assert logged(environ, record.id) == [left]
 
 
 def test_a_log_that_cannot_be_written_stops_no_recovery(

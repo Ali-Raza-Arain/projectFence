@@ -57,6 +57,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "apply.done": {"files": 3},
     "apply.restored": {"files": 3, "cause": "write_failed"},
     "discard.done": {},
+    "session.failed": {"exit_code": 6},
     "cleanup.failed": {"resource": "sandbox projectfence-k3f9qa", "error": "OSError"},
     "internal.error": {"error_type": "builtins.ValueError", "locations": ["cli/x.py:3 in f"]},
 }

@@ -1,15 +1,19 @@
 """``run`` end to end without a container (T4.5): a real sample repository, the real copy,
 baseline, records, lock and gateway; the sandbox and the environment checks are faked."""
 
+import errno
 import json
+import os
 import signal
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from projectfence import audit as audit_mod
 from projectfence.changes import Refused, read_session_policy
 from projectfence.cli import main, run_command
 from projectfence.cli.run_command import end_lines
@@ -51,6 +55,7 @@ class FakeSandbox:
     code: int = 3
     wait_error: BaseException | None = None
     open_error: BaseException | None = None
+    attach_error: BaseException | None = None
     specs: list[podman.Spec] = field(default_factory=list)
     states_at_open: list[State] = field(default_factory=list)
     states_with_agent: list[State] = field(default_factory=list)
@@ -63,6 +68,8 @@ class FakeSandbox:
             raise self.open_error
         before_attach()
         self.states_with_agent.append(records.read(self.environ, spec.session_id).state)
+        if self.attach_error is not None:
+            raise self.attach_error
         work = spec.workspace
         (work / "a.txt").write_text("changed by the agent\n")  # one change
         (work / "new.txt").write_text("new\n")  # one addition
@@ -312,3 +319,166 @@ def test_a_signal_during_the_count_still_ends_the_session(
     record = records.read(environ, ended.session_id)
     assert record.state is State.ENDED and record.changed_files == -1
     assert end_lines(ended)[0].startswith(f"session {ended.session_id} ended")
+
+
+# --- how a session ends, in its audit log (T6.1) ----------------------------------------------
+
+HIDDEN = "obviously-fake message text"
+
+
+def run_cli(
+    project: Path, environ: dict[str, str], fake: FakeSandbox, monkeypatch: pytest.MonkeyPatch
+) -> int:
+    """``projectfence run`` through ``main``, with the fake sandbox."""
+    for name, value in environ.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(run_command, "run_session", partial(run_session, open_sandbox=fake.open))
+    monkeypatch.setattr(run_command.TerminalUi, "approve", lambda self, root, policy: True)
+    return main(["run"])
+
+
+def only_log(environ: dict[str, str]) -> list[dict[str, Any]]:
+    (path,) = (Path(environ["XDG_STATE_HOME"]) / "projectfence" / "logs").iterdir()
+    assert HIDDEN not in path.read_text()  # never the message of an exception
+    return events(environ, path.stem)
+
+
+def fill_the_disk(monkeypatch: pytest.MonkeyPatch) -> None:
+    def full(fd: int, data: bytes) -> None:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr(audit_mod, "write_all", full)
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (ProjectFenceError(HIDDEN, "fix", Category.SANDBOX), 6),
+        (Interrupted(signal.SIGTERM), 143),
+        (RuntimeError(HIDDEN), 1),
+    ],
+)
+def test_a_failed_start_is_logged_with_its_exit_code(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    error: BaseException,
+    code: int,
+) -> None:
+    # Covers: FR-AUD-001, FR-AUD-003
+    fake.open_error = error
+    assert run_cli(project, environ, fake, monkeypatch) == code
+    log = only_log(environ)
+    names = [event["event"] for event in log]
+    assert next(e for e in log if e["event"] == "session.failed")["exit_code"] == code
+    assert "sandbox.ended" not in names
+    assert ("internal.error" in names) is (code == 1)
+    assert records.session_ids(environ) == []  # cleaned up as before; only the log is left
+
+
+@pytest.mark.parametrize("where", ["wait_error", "attach_error"])
+@pytest.mark.parametrize(
+    ("error", "how", "code"),
+    [(RuntimeError(HIDDEN), "error", 1), (Interrupted(signal.SIGHUP), "signal", 129)],
+)
+def test_an_error_is_not_logged_as_a_signal(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    where: str,
+    error: BaseException,
+    how: str,
+    code: int,
+) -> None:
+    # Covers: FR-AUD-001, FR-AUD-003
+    setattr(fake, where, error)
+    assert run_cli(project, environ, fake, monkeypatch) == code
+    log = only_log(environ)
+    (ended,) = [event for event in log if event["event"] == "sandbox.ended"]
+    assert (ended["how"], ended["code"]) == (how, -1)
+    assert "session.failed" not in [event["event"] for event in log]
+    bugs = [event for event in log if event["event"] == "internal.error"]
+    assert len(bugs) == (1 if how == "error" else 0)
+    if bugs:
+        assert bugs[0]["error_type"] == "builtins.RuntimeError"
+        assert any("in run_session" in place for place in bugs[0]["locations"])
+
+
+def test_what_run_cannot_remove_is_logged(
+    project: Path, environ: dict[str, str], fake: FakeSandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-AUD-001, NFR-REL-001 (part)
+    def undo() -> None:
+        raise PermissionError(HIDDEN)
+
+    TRACKER.register("sandbox projectfence-x1", undo)  # torn down after the log is closed
+    assert run_cli(project, environ, fake, monkeypatch) == 8
+    (left,) = [event for event in only_log(environ) if event["event"] == "cleanup.failed"]
+    assert (left["resource"], left["error"]) == ("sandbox projectfence-x1", "PermissionError")
+
+
+def test_a_full_disk_at_the_end_changes_nothing_but_a_warning(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Covers: FR-SES-003, FR-SES-005, FR-AUD-001 (part)
+    def wait(sandbox: Any) -> int:
+        fill_the_disk(monkeypatch)
+        return 0
+
+    monkeypatch.setattr(podman, "wait", wait)
+    assert run_cli(project, environ, fake, monkeypatch) == 0
+    (sid,) = records.session_ids(environ)
+    assert records.read(environ, sid).state is State.ENDED and fake.stopped == 1
+    err = capsys.readouterr().err
+    assert "warning: the end of the session could not be written to the audit log" in err
+
+
+def test_a_full_disk_does_not_hide_why_the_start_failed(
+    project: Path, environ: dict[str, str], fake: FakeSandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: NFR-SEC-003, FR-AUD-001 (part)
+    def fail(*args: Any, **kwargs: Any) -> Any:
+        fill_the_disk(monkeypatch)
+        raise ProjectFenceError("no sandbox", "fix", Category.SANDBOX)
+
+    monkeypatch.setattr(fake, "open", fail)
+    assert run_cli(project, environ, fake, monkeypatch) == 6
+    assert records.session_ids(environ) == []
+
+
+@pytest.mark.parametrize("command", ["review", "apply", "discard"])
+def test_a_bug_in_a_later_command_is_in_the_sessions_log(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+) -> None:
+    # Covers: FR-AUD-001, FR-AUD-003
+    assert run_cli(project, environ, fake, monkeypatch) == 0
+    before = only_log(environ)
+
+    def bug(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError(HIDDEN)
+
+    monkeypatch.setattr(f"projectfence.cli.{command}_command.change_set", bug)
+    assert main([command]) == 1
+    log = only_log(environ)
+    assert log[: len(before)] == before
+    assert [event["event"] for event in log[len(before) :]] == ["internal.error"]
+    assert TRACKER.session is None  # the next command starts without a session
+
+
+def test_a_warning_is_logged(project: Path, environ: dict[str, str], fake: FakeSandbox) -> None:
+    # Covers: FR-AUD-001
+    (project / "out").symlink_to("/etc/hostname")
+    ended = start(project, environ, fake, FakeUi())
+    found = [e for e in events(environ, ended.session_id) if e["event"] == "warning"]
+    assert [e["kind"] for e in found if e["path"] == "out"] == ["outside-link"], found
