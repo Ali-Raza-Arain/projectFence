@@ -645,7 +645,7 @@ Owner decisions for this milestone: 2026-12-19, recorded in the specs each task 
 
 Owner decisions for this milestone: 2026-12-21. Each task puts its part into the specs.
 
-### [ ] T6.1 Complete the audit events
+### [x] T6.1 Complete the audit events
 - **Depends:** T4.5, T5.5 · **Covers:** FR-AUD-001, FR-AUD-004
 - **Files:** `src/projectfence/sessions/`, `src/projectfence/cli/`, `src/projectfence/audit/`,
   SESSION_SPEC § 6.2, tests

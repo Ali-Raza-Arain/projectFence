@@ -4,7 +4,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
 [architecture § 4, § 7, § 8, § 11](../architecture/ARCHITECTURE.md)
 
-> Implemented (T5.5). The last audit events come with M6.
+> Implemented (T6.1).
 
 This spec covers what a session is, what `run` does step by step, how special items in a project
 are handled, which files review highlights, and the audit log format.
@@ -170,7 +170,8 @@ code.
 | `event` | Fields |
 |---|---|
 | `session.created` | `project_root`, `projectfence_version` |
-| `session.recovered` | none. The session was cut short, and a later command removed its sandbox (T4.4; owner decision 2026-12-19). If the log cannot be written, the recovery goes on |
+| `session.failed` | `exit_code`: the session ended before the agent started (T6.1, owner decision 2026-12-21) |
+| `session.recovered` | none. The session was cut short, and a later command removed what was left of it (T4.4; owner decision 2026-12-19). If the log cannot be written, the recovery goes on |
 | `warning` | `kind`, `path` |
 | `policy.loaded` | `source` (`file` or `defaults`), and counts: `excluded`, `read_only`, `included`, `allowed_domains` |
 | `copy.done` | `files`, `bytes` |
@@ -178,14 +179,17 @@ code.
 | `net.allow` | `host`, `port`: logged when a tunnel is allowed, before it connects |
 | `net.block` | `host` (or `ip`), `port`, `reason` (`not_allowed`, `ip_literal`, `private_address`, `port`, `bad_name`, `unresolved`, `bad_request`, `too_many`; T3.2). Host text that is not a valid name is escaped and cut to 255 characters. A malformed request has `host` empty and `port` 0 |
 | `net.closed` | `host`, `port`, `bytes_up`, `bytes_down`, `seconds`: when an allowed tunnel ends (T3.2, owner decision 2026-12-07). Never contents |
-| `sandbox.ended` | `how` (`exit`, `signal`, `error`), `code` |
+| `sandbox.ended` | `how` (`exit`, `signal`, `error`), `code`: Claude Code's exit code, or -1 when it is not known |
 | `changes.summary` | Counts: `added`, `changed`, `deleted`, `renamed`, `binary`, `host_code`, `refused`, `lines_added`, `lines_deleted`. Written when a session ends, and at every review (owner decisions 2026-12-19, T5.2) |
 | `apply.refused` | `reasons`: a list of `{path, reason}` |
 | `apply.done` | `files` |
 | `apply.restored` | `files`, `cause` (`write_failed`, `stale`: a file changed during the apply, `interrupted`: by `--restore`; T5.4) |
 | `discard.done` | none |
-| `cleanup.failed` | `resource`, `error` |
-| `internal.error` | `error_type`, `locations` (code locations only). Never the exception message, which can hold workspace text or secrets (T1.3) |
+| `cleanup.failed` | `resource`, `error` (its type). Written by each command that could not remove something, so it can repeat (T6.1) |
+| `internal.error` | `error_type`, `locations` (code locations only, at most the 20 innermost). Never the exception message, which can hold workspace text or secrets (T1.3) |
+
+An outcome that has already happened (an end, a failed cleanup, a bug) is logged if possible: a log
+that cannot be written then changes neither the cleanup nor the exit code (T6.1).
 
 New events may be added. Existing fields keep their meaning. Readers must ignore fields they do
 not know.
