@@ -2,7 +2,7 @@
 PY ?= .venv/bin/python
 SRC := src tests scripts
 
-.PHONY: install fmt lint type test check trace clean
+.PHONY: install fmt lint type test check trace escape clean
 
 install:
 	python3 -m venv .venv
@@ -28,6 +28,10 @@ check: lint type test
 # Requirements and threats that no test names (NFR-MNT-001). Report mode: never fails.
 trace:
 	$(PY) scripts/trace.py
+
+# The escape suite: PASS, FAIL or NOT RUN for each threat. Needs Podman and 'projectfence update'.
+escape:
+	$(PY) scripts/escape.py
 
 clean:
 	rm -rf build dist src/*.egg-info .mypy_cache .ruff_cache .pytest_cache .coverage htmlcov
