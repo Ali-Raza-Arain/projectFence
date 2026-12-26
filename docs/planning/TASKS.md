@@ -665,7 +665,7 @@ Owner decisions for this milestone: 2026-12-21. Each task puts its part into the
   - the log is still there, and unchanged by the deletion, after apply and discard;
   - no exception message reaches the log.
 
-### [ ] T6.2 🧪 Complete the escape suite
+### [x] T6.2 🧪 Complete the escape suite
 - **Depends:** T4.8, T5.6
 - **Covers:** FR-VER-001, FR-VER-002, FR-VER-003, NFR-SEC-001, SC-1
 - **Threats:** all; new in the sandbox: TH-02, TH-03, TH-07, TH-11, TH-12, TH-14, TH-23

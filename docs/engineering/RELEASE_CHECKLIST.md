@@ -9,7 +9,7 @@ Only the owner tags, publishes, or makes the repository public (the steps marked
 
 **Scope and proof**
 - [ ] Every Must feature in `docs/FEATURES.md` has status Implemented.
-- [ ] SC-1: the full escape suite passes on a **clean** Ubuntu 24.04 x86_64 machine. The output is
+- [ ] SC-1: `make escape` passes for every threat on a **clean** Ubuntu 24.04 x86_64 machine. The output is
       saved in the release notes folder.
 - [ ] SC-2: the stale-patch test passes.
 - [ ] SC-3: the owner's two-week daily-use log shows no damage (PRD § 10).

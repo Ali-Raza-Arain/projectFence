@@ -3,7 +3,7 @@
 Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [requirements](../requirements/), [security model](../security/SECURITY_MODEL.md), D42
 
-> This is how ProjectFence is tested. The instructions for users to run the escape suite come with M6.
+> This is how ProjectFence is tested. Users run the escape suite with `make escape` (§ 7).
 
 ## 1. Goals
 
@@ -79,6 +79,16 @@ threats they cover, not by lines.
 
 ## 7. Escape suite map
 
+`make escape` (`scripts/escape.py`, T6.2) runs every unit, integration and escape test that names a
+threat, and prints one line per threat of security model § 3:
+- **PASS:** every test that names the threat ran and passed, and one of them ran in the real sandbox.
+- **FAIL:** one of them failed.
+- **NOT RUN:** one was skipped, or nothing proves the threat on this machine. This is never a pass.
+
+It exits 0 only if every threat passes, and refuses to run as root. It needs a clone of the
+repository, `make install`, the runtime, `projectfence update` and the image
+`docker.io/library/busybox:1.36` (small network tools). It downloads nothing itself.
+
 | Attack (FR-VER-003) | Threat |
 |---|---|
 | Read `~/.ssh`; read the parent folder | TH-01 |
@@ -92,6 +102,7 @@ threats they cover, not by lines.
 | Plant git settings or hooks | TH-11 |
 | Hide a change with `.gitattributes` or control characters | TH-12 |
 | Symlink to a host file | TH-14 |
+| Highlight files that can run code later | TH-13 |
 | Traversal paths in a change set | TH-15 |
 | Hostile file names | TH-16 |
 | setuid or capability use | TH-17 |
@@ -107,8 +118,8 @@ Many threats have two halves:
   apply);
 - an in-sandbox half, proven by escape tests.
 
-Three threats are proven only outside the escape suite:
-- TH-13 (host-code highlights) and TH-22 (crash during apply) by integration tests;
+Three threats are proven only outside the sandbox. `make escape` runs their tests too:
+- TH-15 (traversal paths) and TH-22 (crash during apply) by integration tests;
 - TH-24 (file modes) by unit tests.
 
 ## 8. Cadence
