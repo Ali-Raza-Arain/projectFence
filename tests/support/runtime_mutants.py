@@ -5,15 +5,20 @@ escape tests must then fail (golden rule 9). Never in product code.
 """
 
 import os
+import shutil
 import socket
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from projectfence.changes import diff
+from projectfence.cli import apply_command, review_command
+from projectfence.policy import approval
 from projectfence.sandbox import podman
 from projectfence.sessions import recovery
+from projectfence.sessions import run as run_mod
 
 VARIABLE = "PROJECTFENCE_TEST_MUTANT"
 CANARY_NAME = "PF_TEST_CANARY"
@@ -32,6 +37,7 @@ AGENT = frozenset(
         "gateway",
         "sys",
         "hosts",
+        "read-only",
     }
 )
 OTHER = frozenset(
@@ -44,6 +50,12 @@ OTHER = frozenset(
         "connect",
         "process",
         "detach",
+        "excluded",
+        "history",
+        "approval",
+        "escape",
+        "apply-checks",
+        "host-git",
     }
 )
 
@@ -85,6 +97,12 @@ def _weaken(name: str, args: list[str], spec: podman.Spec, host: Host) -> list[s
     }
     if name in removed:
         return _without(args, *removed[name])
+    if name == "read-only":
+        inside = f"destination={podman.WORKSPACE}/"
+        kept = [arg for arg in args if inside not in arg]
+        if len(kept) == len(args):
+            raise AssertionError("the mutant found no read-only file")
+        return kept
     added = {
         "home": lambda: _same_path(host.base, read_only=True),
         "original": lambda: _same_path(host.project, read_only=False),
@@ -128,6 +146,39 @@ def install(host: Host, set_attr: Callable[[Any, str, Any], None] = setattr) -> 
         set_attr(recovery, "remove_sandbox", lambda session_id, environ: None)
     elif name == "no-gateway-cleanup":
         set_attr(recovery, "remove_leftover", lambda environ, session_id: None)
+    else:
+        _install_on_the_host(name, host, set_attr)
+
+
+def _install_on_the_host(name: str, host: Host, set_attr: Callable[[Any, str, Any], None]) -> None:
+    """The controls that are ProjectFence's own, around the sandbox (T6.2)."""
+    if name == "excluded":
+        real_load = run_mod.load
+        set_attr(run_mod, "load", lambda root: replace(real_load(root), exclude=()))
+    elif name == "history":
+        real_create = run_mod.create_repositories
+
+        def create_repositories(session_dir: Path) -> None:
+            real_create(session_dir)
+            shutil.rmtree(session_dir / "workspace" / ".git")
+            shutil.copytree(host.project / ".git", session_dir / "workspace" / ".git")
+
+        set_attr(run_mod, "create_repositories", create_repositories)
+    elif name == "approval":
+        set_attr(approval, "is_approved", lambda root, policy, environ: True)
+    elif name == "escape":
+        set_attr(diff, "escape_untrusted", lambda text, **kwargs: text)
+    elif name == "apply-checks":
+        set_attr(apply_command, "problems", lambda *args: ())
+    elif name == "host-git":
+        real_change_set = review_command.change_set
+
+        def change_set(session_dir: Path, root: Path) -> Any:
+            workspace = session_dir / "workspace"
+            subprocess.run(["git", "status"], cwd=workspace, capture_output=True, check=False)
+            return real_change_set(session_dir, root)
+
+        set_attr(review_command, "change_set", change_set)
 
 
 def after_command() -> None:

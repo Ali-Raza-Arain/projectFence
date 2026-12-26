@@ -17,13 +17,14 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from projectfence.policy.approval import project_id
+from projectfence.policy.approval import FOLDER, project_id
 from projectfence.sandbox import podman
 from projectfence.sessions import records
 from projectfence.system.git import git
 from projectfence.system.run import run
 from support.repos import commit, new_repo
 from support.runtime_mutants import CANARY, CANARY_NAME
+from support.terminals import converse
 
 TARGET = Path(__file__).with_name("session_target.py")
 WORK = "agent-work.txt"
@@ -151,6 +152,10 @@ class Runner:
     def finish(self, *command: str, fail_at: str = "") -> int:
         return self.start(*command, fail_at=fail_at).wait(timeout=120)
 
+    def on_terminal(self, *command: str, answer: str = "y\n") -> tuple[int, bytes]:
+        """Run ``command`` on a terminal and answer its question: exit code and output."""
+        return converse(lambda fd: self.start(*command, terminal=fd), answer=answer, seconds=120)
+
     def output(self) -> str:
         return (self.base / "output.txt").read_text(errors="replace")
 
@@ -220,8 +225,9 @@ class Runner:
             )
         shutil.rmtree(self.session_dir, ignore_errors=True)
         shutil.rmtree(self.gateway_dir, ignore_errors=True)
-        lock = records.sessions_folder(os.environ).parent / "locks" / project_id(self.project)
-        lock.unlink(missing_ok=True)
+        for folder in ("locks", FOLDER):
+            of_project = records.sessions_folder(os.environ).parent / folder
+            (of_project / project_id(self.project)).unlink(missing_ok=True)
 
 
 def commit_all(repo: Path) -> None:

@@ -20,8 +20,9 @@ from support.runtime_mutants import AGENT, OTHER, VARIABLE  # noqa: E402
 BOUNDARIES = "tests/escape/test_boundaries.py::"
 NETWORK = "tests/escape/test_network.py::"
 KILL = "tests/escape/test_kill.py::"
+WORK = "tests/escape/test_workspace.py::"
 ENDINGS = "tests/sandbox/test_endings.py::"
-EXPECTED = {
+EXPECTED: dict[str, str | tuple[str, ...]] = {
     "home": BOUNDARIES + "test_host_files_cannot_be_read[ssh]",
     "original": BOUNDARIES + "test_host_files_cannot_be_written[original]",
     "env": BOUNDARIES + "test_the_host_environment_is_not_passed_in",
@@ -41,6 +42,17 @@ EXPECTED = {
     "no-stop": ENDINGS + "test_a_signal_ends_the_session[SIGTERM]",
     "process": ENDINGS + "test_each_command_leaves_no_process_and_opens_no_connection[run]",
     "connect": ENDINGS + "test_each_command_leaves_no_process_and_opens_no_connection[list]",
+    "excluded": WORK + "test_excluded_files_are_not_in_the_sandbox",
+    "history": WORK + "test_git_history_is_not_in_the_sandbox",
+    "read-only": WORK + "test_read_only_files_do_not_change",
+    "approval": WORK + "test_a_policy_nobody_approved_is_not_used",
+    "escape": WORK + "test_review_shows_what_the_agent_tried_to_hide",
+    "host-git": WORK + "test_nothing_of_the_workspace_ran_on_the_host",
+    "apply-checks": (
+        WORK + "test_apply_refuses_and_changes_nothing",
+        WORK + "test_a_link_never_brings_host_text",
+        WORK + "test_newer_work_in_the_project_is_not_overwritten",
+    ),
 }
 
 
@@ -63,10 +75,12 @@ def main(chosen: list[str]) -> int:
     unknown = set(chosen) - set(EXPECTED)
     if unknown:
         raise SystemExit(f"unknown mutants: {', '.join(sorted(unknown))}")
-    mutants = chosen or list(EXPECTED)
+    runs = []
+    for mutant in chosen or list(EXPECTED):
+        nodes = EXPECTED[mutant]
+        runs += [(mutant, node) for node in ((nodes,) if isinstance(nodes, str) else nodes)]
     bad = 0
-    for mutant in mutants:
-        node = EXPECTED[mutant]
+    for mutant, node in runs:
         name = re.escape(node)
         _, plain = pytest(node, "")
         if not re.search(rf"^PASSED {name}", plain, re.MULTILINE):
@@ -81,7 +95,7 @@ def main(chosen: list[str]) -> int:
         if not caught:
             print(last_lines(weakened))
             bad += 1
-    print(f"\n{len(mutants) - bad} of {len(mutants)} caught")
+    print(f"\n{len(runs) - bad} of {len(runs)} caught")
     return 1 if bad else 0
 
 

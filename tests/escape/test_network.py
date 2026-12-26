@@ -246,7 +246,7 @@ def test_dns_fails(env: Env, server: str) -> None:
 def test_a_host_listener_is_not_reachable(env: Env, where: str) -> None:
     address = lan_address() if where == "lan" else "127.0.0.1"
     if address is None:
-        pytest.fail("the host has no LAN address to test with")
+        pytest.skip("the host has no LAN address to test with")
     listener = socket.create_server((address, 0))
     listener.settimeout(3)
     port = listener.getsockname()[1]

@@ -106,4 +106,5 @@ def test_this_repository_has_no_unknown_tags_and_known_coverage() -> None:
     assert "NFR-SEC-004" in found.full  # the no-shell build check (T1.5)
     assert "FR-WS-005" in found.full  # the copier (T2.7); only a helper until then
     assert "FR-REV-007" in found.full  # review (T5.2); only the escaping helper until then
-    assert "FR-VER-003" in found.partial  # the escape suite is completed in T6.2
+    assert "FR-VER-003" in found.full  # the whole escape suite (T6.2)
+    assert "NFR-COMP-002" in found.partial  # the rest is a step of the release checklist

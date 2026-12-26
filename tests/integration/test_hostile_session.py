@@ -6,11 +6,8 @@ Here all of them work together, and every program ProjectFence starts is a real 
 """
 
 import os
-import pty
-import select
 import subprocess
 import sys
-import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -23,6 +20,7 @@ from projectfence.policy import FILE_NAME, Policy
 from projectfence.sessions import records
 from projectfence.system.git import git
 from support.repos import commit
+from support.terminals import converse
 from support.workspaces import Session, sample_project
 
 HOST_TEXT = "FAKE-HOST-SECRET"
@@ -50,40 +48,20 @@ def session(tmp_path: Path) -> Session:
 def _cli(cwd: Path, *args: str, early: str = "", answer: str = "y\n") -> tuple[int, bytes]:
     """Run ProjectFence on a terminal: ``early`` is typed before it starts, ``answer`` once it asks.
     Returns its exit code and everything the terminal got."""
-    main_fd, side_fd = pty.openpty()
     environ = {**os.environ, "PAGER": "", "NO_COLOR": "1", "TERM": "dumb"}
-    process = subprocess.Popen(
-        [sys.executable, "-m", "projectfence", *args],
-        cwd=cwd,
-        env=environ,
-        stdin=side_fd,
-        stdout=side_fd,
-        stderr=side_fd,
-        start_new_session=True,
-    )
-    os.close(side_fd)
-    os.write(main_fd, early.encode())
-    seen = b""
-    asked = False
-    deadline = time.monotonic() + 30
-    try:
-        while time.monotonic() < deadline:
-            if select.select([main_fd], [], [], 0.2)[0]:
-                try:
-                    data = os.read(main_fd, 65536)
-                except OSError:  # EIO: the other side is closed
-                    break
-                if not data:
-                    break
-                seen += data
-                if not asked and b"[y/N] " in seen:
-                    asked = True
-                    os.write(main_fd, answer.encode())
-        return process.wait(timeout=5), seen.replace(b"\r\n", b"\n")
-    finally:
-        process.kill()
-        process.wait()
-        os.close(main_fd)
+
+    def start(terminal: int) -> "subprocess.Popen[bytes]":
+        return subprocess.Popen(
+            [sys.executable, "-m", "projectfence", *args],
+            cwd=cwd,
+            env=environ,
+            stdin=terminal,
+            stdout=terminal,
+            stderr=terminal,
+            start_new_session=True,
+        )
+
+    return converse(start, early=early, answer=answer)
 
 
 def _tree(root: Path) -> dict[str, tuple[int, int, bytes]]:
