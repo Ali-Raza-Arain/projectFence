@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `make trace` now fails, locally and in CI, on a MUST requirement or threat without a full test and on
+  a mistyped ID (T6.4). The two requirements that only a release can prove are listed as exceptions.
 - A new README and `docs/USER_GUIDE.md` (T6.3). Tests compare them with the real commands, options, exit
   codes and the list of what is not protected.
 - `make escape` (T6.2): runs the escape suite, now with a hostile agent in a real session, and prints

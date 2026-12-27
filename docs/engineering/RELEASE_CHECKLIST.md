@@ -9,12 +9,12 @@ Only the owner tags, publishes, or makes the repository public (the steps marked
 
 **Scope and proof**
 - [ ] Every Must feature in `docs/FEATURES.md` has status Implemented.
-- [ ] SC-1: `make escape` passes for every threat on a **clean** Ubuntu 24.04 x86_64 machine. The output is
+- [ ] SC-1, NFR-COMP-001: `make escape` passes for every threat on a **clean** Ubuntu 24.04 x86_64 machine. The output is
       saved in the release notes folder.
 - [ ] SC-2: the stale-patch test passes.
 - [ ] SC-3: the owner's two-week daily-use log shows no damage (PRD § 10).
-- [ ] `make check` is green, and the trace script reports no MUST requirement or threat without a
-      test.
+- [ ] `make check` and `make trace` are green: every MUST requirement and threat has a test, or an
+      exception (TESTING_STRATEGY § 5) whose step below or above is ticked.
 - [ ] The performance targets (NFR-PERF-001, NFR-PERF-002) are set and met.
 
 **Honesty of the docs** (NFR-DOC-001, NFR-DOC-002, NFR-SEC-007)

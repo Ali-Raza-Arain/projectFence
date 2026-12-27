@@ -700,7 +700,7 @@ Owner decisions for this milestone: 2026-12-21. Each task puts its part into the
   - every command shown was run as written, in a sample project;
   - planned work is marked as planned.
 
-### [ ] T6.4 Strict trace in CI
+### [x] T6.4 Strict trace in CI
 - **Depends:** T6.2, T6.3 · **Covers:** NFR-MNT-001
 - **Files:** `scripts/trace.py`, `Makefile`, `.github/workflows/ci.yml`, NFR-MNT-001,
   TESTING_STRATEGY § 5, tests

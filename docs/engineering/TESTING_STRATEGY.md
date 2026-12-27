@@ -61,9 +61,23 @@ Sources: [requirements](../requirements/), [security model](../security/SECURITY
 
 - Every test names the requirements it covers in a comment, for example
   `# Covers: FR-APP-003, TH-06`.
-- A small script lists every MUST requirement and every TH threat that no test names. CI fails if
-  the list is not empty (NFR-MNT-001). Until the code exists, the script reports instead of
-  failing.
+- `(part)` or `(helper)` after an ID says that the test covers only a part or a helper.
+- `make trace` runs `scripts/trace.py --strict`, locally and in CI (NFR-MNT-001). It fails on:
+  - a MUST requirement or a TH threat that no test names, or that tests name only with `(part)` or
+    `(helper)`;
+  - a tag with an unknown or mistyped ID;
+  - an exception that is not valid.
+- Without `--strict`, the script prints the same report and does not fail.
+
+**Exceptions:** what no automated test can prove, and the release checklist proves instead. An
+exception needs a known ID, a reason and a step, and a checkbox line of
+[RELEASE_CHECKLIST](RELEASE_CHECKLIST.md) must name the same ID. It is an error once a test covers the ID
+fully. A new exception is the owner's decision.
+
+| Exception | Reason | Release checklist step |
+|---|---|---|
+| NFR-COMP-001 | It needs a clean Ubuntu 24.04 x86_64 machine. CI has no sandbox runtime | § 1, `make escape` on a clean machine |
+| NFR-COMP-002 | Tests cover how a version is recorded, not which version a release was tested with | § 1, the tested Claude Code version |
 
 ## 6. Coverage targets
 

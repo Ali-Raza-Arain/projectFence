@@ -62,7 +62,7 @@ test; the spike confirms or adjusts it.
 
 | ID | Level | Requirement | How it is checked | Source |
 |---|---|---|---|---|
-| NFR-MNT-001 | MUST | Every MUST requirement has at least one test that names its ID | A trace check in CI lists any MUST requirement without a test | Method: traceability |
+| NFR-MNT-001 | MUST | Every MUST requirement has at least one test that names its ID, or an entry in the exception table of TESTING_STRATEGY § 5 with a release checklist step that proves it | `make trace` in CI fails on any other MUST requirement without a test | Method: traceability |
 | NFR-MNT-002 | MUST | Unit tests run without root, without network and without the container runtime. Sandbox and escape tests are marked as such, and are the only tests that need the runtime (TESTING_STRATEGY § 2) | CI runs the unit tests on a plain hosted runner | NFR-SEC-001 |
 | NFR-MNT-003 | SHOULD | Runtime dependencies are few. Each one is justified in the coding standards | Dependency table review | PRD § 12 "simple" |
 
