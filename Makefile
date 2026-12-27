@@ -25,9 +25,9 @@ test:
 
 check: lint type test
 
-# Requirements and threats that no test names (NFR-MNT-001). Report mode: never fails.
+# Requirements and threats that no test names (NFR-MNT-001). Fails on a gap (T6.4).
 trace:
-	$(PY) scripts/trace.py
+	$(PY) scripts/trace.py --strict
 
 # The escape suite: PASS, FAIL or NOT RUN for each threat. Needs Podman and 'projectfence update'.
 escape:
