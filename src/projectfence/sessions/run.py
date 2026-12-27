@@ -24,7 +24,7 @@ Only the CLI writes to the terminal: lines go out through ``Ui``.
 import contextlib
 import os
 import signal
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
@@ -135,15 +135,16 @@ def run_session(
     plan = make_plan(inspect(root), policy)
 
     # 6: session folder and record first, then the copy and the repositories.
-    session_id = records.new_id(environ)
-    session_dir, folder = create_session_folder(environ, session_id)
-    record = Record(
-        session_id, str(root), records.timestamp(), State.CREATING, records.current_owner()
-    )
-    records.write(environ, record)
-    version = pin.current(environ) or "unknown"
-    _announce(ui, session_id, root, policy, version, plan)
-    audit = AuditLog.open(session_id, environ)
+    with _setting_up():
+        session_id = records.new_id(environ)
+        session_dir, folder = create_session_folder(environ, session_id)
+        record = Record(
+            session_id, str(root), records.timestamp(), State.CREATING, records.current_owner()
+        )
+        records.write(environ, record)
+        version = pin.current(environ) or "unknown"
+        _announce(ui, session_id, root, policy, version, plan)
+        audit = AuditLog.open(session_id, environ)
     tracker.register("audit log", audit.close)
     tracker.session = session_id
     try:
@@ -197,8 +198,11 @@ def run_session(
         sandbox = open_sandbox(spec, environ, tracker=tracker, before_attach=mark_running)
     except BaseException as exc:
         if record.state in (State.CREATING, State.READY):
-            audit.try_write("session.failed", exit_code=_exit_code(exc))
+            failure = _setup_error(exc) if isinstance(exc, OSError) else exc
+            audit.try_write("session.failed", exit_code=_exit_code(failure))
             _fail(environ, record)
+            if failure is not exc:
+                raise failure from None
         else:  # the agent was about to start, or just had
             audit.try_write("sandbox.ended", how=_how(exc), code=-1)
         raise
@@ -207,6 +211,7 @@ def run_session(
     code = -1
     how = "exit"
     changed = -1
+    unsaved: str | None = None
     try:
         code = podman.wait(sandbox)
     except BaseException as exc:
@@ -221,9 +226,17 @@ def run_session(
             built = _safe_changes(session_dir, root)
             changed = -1 if built is None else len(built.changes)
             record = record.moved_to(State.ENDED)
-            records.write(environ, _with_changes(record, changed, version))
+            try:
+                records.write(environ, _with_changes(record, changed, version))
+            except OSError as exc:  # it still says "running": the next command's recovery ends it
+                unsaved = _reason(exc)
             if built is not None:
                 logged = audit.try_write("changes.summary", **built.counts()) and logged
+    if unsaved is not None:  # nothing is lost, so not an error (owner decision 2026-12-21)
+        ui.line(
+            f"warning: the end of the session could not be saved ({unsaved}); free some space,"
+            " and the next command finishes it"
+        )
     if not logged:
         ui.line("warning: the end of the session could not be written to the audit log")
     return Ended(
@@ -234,6 +247,28 @@ def run_session(
         log_path(session_id, environ),
         empty=built is not None and not built.changes and not built.refusals,
     )
+
+
+def _reason(exc: OSError) -> str:
+    """Why it failed, without the path that the full text of an ``OSError`` names."""
+    return exc.strerror or "unknown reason"
+
+
+def _setup_error(exc: OSError) -> ProjectFenceError:
+    """A full disk or a permission problem before the agent starts (owner decision 2026-12-21)."""
+    return ProjectFenceError(
+        f"the session could not be set up: {_reason(exc)}",
+        "free some disk space or check the permissions, then run again",
+        Category.ENVIRONMENT,
+    )
+
+
+@contextlib.contextmanager
+def _setting_up() -> Iterator[None]:
+    try:
+        yield
+    except OSError as exc:
+        raise _setup_error(exc) from None
 
 
 def _how(exc: BaseException) -> str:
