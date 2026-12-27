@@ -109,7 +109,7 @@ class Suite:
         test = self.tests[report.nodeid]
         if report.failed:
             test.outcome = FAIL
-        elif report.when == "call" and report.passed and test.outcome != FAIL:
+        elif report.when == "call" and report.passed:  # not reached after a failed setup
             test.outcome = PASS
 
 
