@@ -686,7 +686,7 @@ Owner decisions for this milestone: 2026-12-21. Each task puts its part into the
   - each new attack is shown to fail with its control removed (`tests/escape/mutation_run.py`);
   - the owner's run passes as a normal user, and its output is recorded.
 
-### [ ] T6.3 README and user guide
+### [x] T6.3 README and user guide
 - **Depends:** T6.1, T6.2 · **Covers:** NFR-DOC-001, NFR-DOC-002, NFR-SEC-007
 - **Files:** `README.md`, `docs/USER_GUIDE.md`, `docs/README.md`, tests
 - **Do:** write both.

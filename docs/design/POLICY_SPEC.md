@@ -4,8 +4,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 ·
 Sources: [functional requirements § 2](../requirements/FUNCTIONAL_REQUIREMENTS.md#2-policy-fr-pol),
 owner decisions D18, D19, D26, D35, D37
 
-> Implemented so far: the loader with every check (T2.1 – T2.3), the pattern matcher (T2.2) and
-> the file `init` writes (T2.4). How a session applies the policy (§ 5) comes later in M2 – M5.
+> Implemented (M2 – M5).
 
 ## 1. File
 

@@ -18,7 +18,8 @@ Only the owner tags, publishes, or makes the repository public (the steps marked
 - [ ] The performance targets (NFR-PERF-001, NFR-PERF-002) are set and met.
 
 **Honesty of the docs** (NFR-DOC-001, NFR-DOC-002, NFR-SEC-007)
-- [ ] The README describes only implemented behavior.
+- [ ] The README and `docs/USER_GUIDE.md` describe only implemented behavior
+      (`tests/unit/test_user_docs.py` compares commands, options, exit codes and limits).
 - [ ] The README lists every item in SECURITY_MODEL § 4 (what is not protected), plus the known
       limits in NFR-DOC-002.
 - [ ] The security model, the risks and the ADR index are current.

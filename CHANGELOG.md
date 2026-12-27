@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A new README and `docs/USER_GUIDE.md` (T6.3). Tests compare them with the real commands, options, exit
+  codes and the list of what is not protected.
 - `make escape` (T6.2): runs the escape suite, now with a hostile agent in a real session, and prints
   PASS, FAIL or NOT RUN for each threat.
 - The audit log is complete (T6.1): a session that fails before the agent starts writes

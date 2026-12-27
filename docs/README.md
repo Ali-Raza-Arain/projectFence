@@ -1,12 +1,13 @@
 # ProjectFence: Documentation Index
 
-> **Implementation is in progress;** [FEATURES](FEATURES.md) says what exists. Every document here is a specification of planned work. When
-> code lands, the feature's status in [FEATURES.md](FEATURES.md) changes in the same commit.
+> **To use ProjectFence, read the [user guide](USER_GUIDE.md).** The other documents are its
+> specifications; [FEATURES](FEATURES.md) says what exists.
 
 ## Start here
 
 | Document | Purpose |
 |---|---|
+| [USER_GUIDE.md](USER_GUIDE.md) | For users: the policy, every command, files, recovery, troubleshooting |
 | [PRD.md](PRD.md) | Problem, users, goals, non-goals, scope, user flows, success criteria |
 | [visual/index.html](visual/index.html) | The design in eleven pictures, each with a short and a detailed explanation. SVGs in `visual/img/`. Explains the specs; does not replace them |
 | [FEATURES.md](FEATURES.md) | Features with MoSCoW priority, milestone and status |
@@ -33,7 +34,7 @@
 
 | Document | Purpose |
 |---|---|
-| [security/SECURITY_MODEL.md](security/SECURITY_MODEL.md) | Assets, attackers, threats TH-01 – TH-24 with controls and tests, what is not protected |
+| [security/SECURITY_MODEL.md](security/SECURITY_MODEL.md) | Assets, attackers, threats TH-01 – TH-25 with controls and tests, what is not protected |
 | [planning/RISKS.md](planning/RISKS.md) | Project risks and mitigations |
 | [adr/README.md](adr/README.md) | Architecture Decision Records |
 
