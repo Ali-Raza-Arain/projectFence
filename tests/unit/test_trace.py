@@ -53,7 +53,19 @@ def _repo(tmp_path: Path, tests: str = TESTS) -> Path:
     (tmp_path / "docs" / "requirements" / "REQ.md").write_text(REQUIREMENTS)
     (tmp_path / "docs" / "security" / "SECURITY_MODEL.md").write_text(THREATS)
     (tmp_path / "tests" / "unit" / "test_x.py").write_text(tests)
+    (tmp_path / "docs" / "engineering").mkdir()
+    _exceptions(tmp_path)
     return tmp_path
+
+
+def _exceptions(repo: Path, *rows: str, checklist: str = "") -> None:
+    table = "| Exception | Reason | Release checklist step |\n|---|---|---|\n" + "\n".join(rows)
+    (repo / "docs" / "engineering" / "TESTING_STRATEGY.md").write_text(f"text\n\n{table}\n")
+    (repo / "docs" / "engineering" / "RELEASE_CHECKLIST.md").write_text(checklist)
+
+
+# Covers everything mandatory in REQUIREMENTS and THREATS.
+COMPLETE = f"{TAG} FR-AAA-001, FR-AAA-002, NFR-BBB-001, NFR-BBB-002, TH-01, TH-02\n"
 
 
 def test_it_finds_the_gaps(tmp_path: Path) -> None:
@@ -83,6 +95,110 @@ def test_report_mode_exits_0_even_with_gaps(
     # Covers: NFR-MNT-001
     assert trace.main([str(_repo(tmp_path))]) == 0
     assert "FR-AAA-002" in capsys.readouterr().out
+
+
+def test_strict_mode_passes_without_a_gap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Covers: NFR-MNT-001
+    assert trace.main(["--strict", str(_repo(tmp_path, COMPLETE))]) == 0
+    assert "Result: PASS" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("FR-AAA-002, ", ""),
+        (", TH-02", ""),
+        ("NFR-BBB-001", "NFR-BBB-001 (helper)"),
+        ("TH-01", "TH-01 (part)"),
+        ("TH-02", "TH-02, FR-ZZZ-009"),
+        ("TH-02", "TH-02, FR-AAA-01"),
+        ("TH-02", "TH-02, FR-AAA-0011"),
+    ],
+    ids=["requirement", "threat", "helper", "part", "unknown", "too-short", "too-long"],
+)
+def test_strict_mode_fails_on_each_kind_of_gap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], old: str, new: str
+) -> None:
+    # Covers: NFR-MNT-001
+    assert old in COMPLETE
+    repo = _repo(tmp_path, COMPLETE.replace(old, new))
+    assert trace.main(["--strict", str(repo)]) == 1
+    assert "Result: FAIL, 1 to fix" in capsys.readouterr().out
+    assert trace.main([str(repo)]) == 0
+
+
+@pytest.mark.parametrize("tag", ["", "FR-AAA-002 (part), "])
+def test_a_valid_exception_allows_a_gap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], tag: str
+) -> None:
+    # Covers: NFR-MNT-001
+    repo = _repo(tmp_path, COMPLETE.replace("FR-AAA-002, ", tag))
+    _exceptions(
+        repo, "| FR-AAA-002 | by hand | § 1, step |", checklist="- [x] Proof (FR-AAA-002).\n"
+    )
+    assert trace.main(["--strict", str(repo)]) == 0
+    assert "  FR-AAA-002: § 1, step\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("row", "checklist", "problem"),
+    [
+        ("| FR-AAA-002 |  | step |", "- [ ] FR-AAA-002", "FR-AAA-002: no reason"),
+        ("| FR-AAA-002 | why |  |", "- [ ] FR-AAA-002", "FR-AAA-002: no release checklist step"),
+        ("| FR-AAA-002 | why |", "- [ ] FR-AAA-002", "FR-AAA-002: the row has 2 cells"),
+        ("| FR-AAA-002 | why | step |", "FR-AAA-002", "FR-AAA-002: no checkbox line"),
+        ("| FR-AAA-002 | why | step |", "- [ ] FR-AAA-0022", "FR-AAA-002: no checkbox line"),
+    ],
+)
+def test_an_incomplete_exception_is_an_error_and_hides_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], row: str, checklist: str, problem: str
+) -> None:
+    # Covers: NFR-MNT-001
+    repo = _repo(tmp_path, COMPLETE.replace("FR-AAA-002, ", ""))
+    _exceptions(repo, row, checklist=checklist)
+    assert trace.main(["--strict", str(repo)]) == 1
+    out = capsys.readouterr().out
+    assert f"  {problem}" in out
+    assert "Result: FAIL, 2 to fix" in out  # the exception and the gap itself
+
+
+@pytest.mark.parametrize(
+    ("item", "problem"),
+    [
+        ("FR-ZZZ-009", "the docs do not define this ID"),
+        ("FR-AAA-001", "no longer needed: a test covers it"),
+        ("FR-AAA-003", "not needed: the requirement is SHOULD"),
+    ],
+)
+def test_an_exception_that_is_not_needed_is_an_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], item: str, problem: str
+) -> None:
+    # Covers: NFR-MNT-001
+    repo = _repo(tmp_path, COMPLETE)
+    _exceptions(repo, f"| {item} | why | step |", checklist=f"- [ ] {item}")
+    assert trace.main(["--strict", str(repo)]) == 1
+    out = capsys.readouterr().out
+    assert f"  {item}: {problem}" in out and "Result: FAIL, 1 to fix" in out
+
+
+def test_an_exception_listed_twice_is_an_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Covers: NFR-MNT-001
+    repo = _repo(tmp_path, COMPLETE.replace("FR-AAA-002, ", ""))
+    row = "| FR-AAA-002 | why | step |"
+    _exceptions(repo, row, row, checklist="- [ ] FR-AAA-002")
+    assert trace.main(["--strict", str(repo)]) == 1
+    assert "  FR-AAA-002: listed twice" in capsys.readouterr().out
+
+
+def test_make_trace_is_strict_and_ci_runs_it() -> None:
+    # Covers: NFR-MNT-001
+    assert "\ntrace:\n\t$(PY) scripts/trace.py --strict\n" in (REPO / "Makefile").read_text()
+    ci = (REPO / ".github" / "workflows" / "ci.yml").read_text().splitlines()
+    assert "        run: make trace" in ci
 
 
 def test_missing_docs_exit_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
