@@ -8,7 +8,7 @@ Requirements and threats covered: FR- , TH-
 ## How it was tested
 
 - [ ] `make check` passes (no root, no network)
-- [ ] `make trace` shows no new gap
+- [ ] `make trace` passes
 - [ ] Sandbox or escape tests run locally (say which, and on what OS and runtime), or "not
       applicable"
 

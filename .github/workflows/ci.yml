@@ -34,7 +34,7 @@ jobs:
       - name: Check (format, lint, mypy --strict, tests)
         run: make check
 
-      - name: Trace (requirements and threats that no test names; report mode, NFR-MNT-001)
+      - name: Trace (requirements and threats that no test names; strict, NFR-MNT-001)
         run: make trace
 
       - name: Runtime tests stay skipped in CI
