@@ -2,6 +2,9 @@
 
     .venv/bin/python tests/escape/mutation_run.py [mutant ...]
 
+``real-home`` exposes the real home folder, so it never runs by default: only in a throwaway VM, as
+``PROJECTFENCE_TEST_REAL_HOME_OK=1 .venv/bin/python tests/escape/mutation_run.py real-home``.
+
 First the tests run unchanged and must pass. Then each weakening of ``support.runtime_mutants``
 runs alone, and the test named for it must FAIL. An error, a skip or a pass is not a catch. The
 weakenings touch only test folders and the test's own containers. Exit 0 if all are caught.
@@ -15,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
-from support.runtime_mutants import AGENT, OTHER, VARIABLE  # noqa: E402
+from support.runtime_mutants import AGENT, OTHER, REAL_HOME_OK, VARIABLE, VM_ONLY  # noqa: E402
 
 BOUNDARIES = "tests/escape/test_boundaries.py::"
 NETWORK = "tests/escape/test_network.py::"
@@ -24,6 +27,7 @@ WORK = "tests/escape/test_workspace.py::"
 ENDINGS = "tests/sandbox/test_endings.py::"
 EXPECTED: dict[str, str | tuple[str, ...]] = {
     "home": BOUNDARIES + "test_host_files_cannot_be_read[ssh]",
+    "real-home": BOUNDARIES + "test_the_users_home_is_not_there",
     "original": BOUNDARIES + "test_host_files_cannot_be_written[original]",
     "env": BOUNDARIES + "test_the_host_environment_is_not_passed_in",
     "capabilities": BOUNDARIES + "test_no_capabilities",
@@ -70,13 +74,17 @@ def last_lines(output: str) -> str:
 
 
 def main(chosen: list[str]) -> int:
-    if set(EXPECTED) != AGENT | OTHER:
+    if set(EXPECTED) != AGENT | OTHER | VM_ONLY:
         raise SystemExit("EXPECTED and the list of mutants differ")
     unknown = set(chosen) - set(EXPECTED)
     if unknown:
         raise SystemExit(f"unknown mutants: {', '.join(sorted(unknown))}")
+    if set(chosen) & VM_ONLY and os.environ.get(REAL_HOME_OK) != "1":
+        raise SystemExit(
+            f"{', '.join(sorted(VM_ONLY))}: only in a throwaway VM, with {REAL_HOME_OK}=1"
+        )
     runs = []
-    for mutant in chosen or list(EXPECTED):
+    for mutant in chosen or [name for name in EXPECTED if name not in VM_ONLY]:
         nodes = EXPECTED[mutant]
         runs += [(mutant, node) for node in ((nodes,) if isinstance(nodes, str) else nodes)]
     bad = 0

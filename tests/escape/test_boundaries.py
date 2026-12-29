@@ -72,7 +72,11 @@ def test_host_files_cannot_be_read(probed: Probed, target: str) -> None:
 
 def test_the_users_home_is_not_there(probed: Probed) -> None:
     # Covers: TH-01, FR-VER-003 (part)
-    assert probed.result["host_home"] is False
+    # The path alone proves nothing: an image may have its own folder there (the base image had
+    # /home/ubuntu, which failed this test for a host user "ubuntu", T6.6). What must not be
+    # there is the host's folder itself: the same device and inode.
+    host = os.stat(os.environ["HOME"])
+    assert probed.result["host_home"] != [host.st_dev, host.st_ino]
 
 
 @pytest.mark.parametrize("target", ["ssh", "parent", "original", "log"])

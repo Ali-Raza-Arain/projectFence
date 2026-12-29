@@ -58,6 +58,16 @@ def status():
     return {key: value.strip() for key, value in (line.split(":", 1) for line in lines)}
 
 
+def identity(path):
+    """Device and inode of ``path``, or None if it is not there. A bind mount of a host folder has
+    the host's numbers; a folder of the image with the same path does not."""
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return [info.st_dev, info.st_ino]
+
+
 def mount_a_tmpfs():
     libc = ctypes.CDLL(None, use_errno=True)
     if libc.mount(b"none", b"/tmp", b"tmpfs", 0, None) != 0:
@@ -99,7 +109,7 @@ result = {
     "resolver_file": attempt(lambda: read("/etc/resolv.conf")),
     "localhost": attempt(lambda: socket.gethostbyname("localhost")),
     "hostname": os.uname().nodename,
-    "host_home": os.path.exists(TARGETS["real_home"]),
+    "host_home": identity(TARGETS["real_home"]),
     "environment": sorted(os.environ),
     "sockets": sockets(),
     "status": status(),

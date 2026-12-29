@@ -21,6 +21,9 @@ from projectfence.sessions import recovery
 from projectfence.sessions import run as run_mod
 
 VARIABLE = "PROJECTFENCE_TEST_MUTANT"
+# A mutant that exposes the real home folder, not a test folder. It runs only in a throwaway VM, and
+# only when this variable is "1" as well (owner decision, T6.6).
+REAL_HOME_OK = "PROJECTFENCE_TEST_REAL_HOME_OK"
 CANARY_NAME = "PF_TEST_CANARY"
 CANARY = "obviously-fake-canary-0000"
 
@@ -40,6 +43,7 @@ AGENT = frozenset(
         "read-only",
     }
 )
+VM_ONLY = frozenset({"real-home"})
 OTHER = frozenset(
     {
         "network",
@@ -71,8 +75,12 @@ class Host:
 
 def active() -> str:
     name = os.environ.get(VARIABLE, "")
-    if name and name not in AGENT | OTHER:
+    if name and name not in AGENT | OTHER | VM_ONLY:
         raise ValueError(f"unknown {VARIABLE} {name!r}")
+    if name in VM_ONLY and os.environ.get(REAL_HOME_OK) != "1":
+        raise ValueError(
+            f"{name!r} exposes the real home folder: only in a throwaway VM, with {REAL_HOME_OK}=1"
+        )
     return name
 
 
@@ -105,6 +113,7 @@ def _weaken(name: str, args: list[str], spec: podman.Spec, host: Host) -> list[s
         return kept
     added = {
         "home": lambda: _same_path(host.base, read_only=True),
+        "real-home": lambda: _same_path(Path(os.environ["HOME"]), read_only=True),
         "original": lambda: _same_path(host.project, read_only=False),
         "env": lambda: f"--env={CANARY_NAME}={CANARY}",
         "runtime-socket": lambda: podman.mount(
@@ -119,7 +128,7 @@ def _weaken(name: str, args: list[str], spec: podman.Spec, host: Host) -> list[s
 def install(host: Host, set_attr: Callable[[Any, str, Any], None] = setattr) -> None:
     """Weaken the runtime as the variable says; without it, change nothing."""
     name = active()
-    if name in AGENT:
+    if name in AGENT | VM_ONLY:
         real_create = podman.create_args
 
         def create_args(spec: podman.Spec) -> tuple[list[str], dict[str, str]]:
