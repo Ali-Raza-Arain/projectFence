@@ -209,17 +209,25 @@ Milestones and versions are in the roadmap.
 
 ## 13. Competitive landscape
 
-Checked on the web 2026-11-07. Details change quickly; check again before going public.
+First checked on the web 2026-11-07; checked again 2026-12-23 for the release (T6.6). Details change
+quickly. Most sources are the projects' own pages; secondary sources are marked.
 
 | Tool | What it does | Overlap |
 |---|---|---|
-| [Claude Code built-in sandbox](https://code.claude.com/docs/en/sandboxing) | Uses bubblewrap on Linux. Writes limited to the working folder, deny rules for paths, and a proxy with a domain allowlist | High |
-| [h5i](https://awesome.ecosyste.ms/projects/github.com%2Fh5i-dev%2Fh5i) (secondary sources only) | Agents in git worktrees, an optional rootless Podman tier with an egress allowlist, and a diff review before merge | High |
-| [Eclipse Enclave](https://enclave.eclipse.dev/) | Agents in containers, one git worktree per session, a gateway that logs requests | High |
-| [NVIDIA OpenShell](https://github.com/nvidia/openshell) | Alpha. Container sandboxes, YAML policies, credential injection | Medium |
-| [Docker Sandboxes](https://www.docker.com/blog/docker-sandboxes-run-claude-code-and-other-coding-agents-unsupervised-but-safely/) | MicroVM per agent. Linux support was "upcoming" as of January 2026 | Medium on Linux |
-| [GitHub Copilot local sandbox](https://docs.github.com/en/copilot/how-tos/cloud-and-local-sandboxes/using-local-sandboxing) | Experimental, Copilot only | Low |
-| [hoophq Fence](https://hoop.dev/labs/fence), [NockLock](https://pkg.go.dev/github.com/nocktechnologies/nocklock@v0.1.0) | Fence blocks dangerous commands. NockLock limits secrets, files and domains | Medium. The name "fence" is already used |
+| [Claude Code built-in sandbox](https://code.claude.com/docs/en/sandboxing) | Uses bubblewrap and socat on Linux. Writes limited to the working folder; reads cover most of the machine except common credential folders; deny and allow rules for paths; a proxy with a domain allowlist | High |
+| [Anthropic sandbox-runtime](https://anthropic.com/research/claude-code-sandboxing) | The same sandbox as an open-source package; it can wrap the whole Claude Code process (secondary source for the wrapping) | High |
+| [h5i](https://raw.githubusercontent.com/h5i-dev/h5i/main/README.md) | Agents in sandboxed git worktrees; records prompts, commands and reviews behind each change. A rootless Podman tier with an egress allowlist is described only by secondary sources | High |
+| [Eclipse Enclave](https://enclave.eclipse.dev/) | MIT. Agents in Docker or Podman containers, one git worktree per parallel agent, a gateway sidecar with DNS and SNI egress rules, request logs and secret placeholders. 1.0 announced 2026-11-19 (news sources) | High |
+| [NVIDIA OpenShell](https://github.com/NVIDIA/OpenShell) | Apache-2.0. Released (0.1.0 and later): kernel-level sandboxes, a gateway, YAML policies, credential management; runs Claude Code | Medium |
+| [Docker Sandboxes](https://www.docker.com/products/docker-sandboxes/) | MicroVM per agent. Linux was "upcoming" in January 2026; the product page now gives an Ubuntu install path (KVM). No dated Linux release found | Medium |
+| [GitHub Copilot local sandbox](https://github.blog/changelog/2026-10-07-local-sandboxing-for-github-copilot-now-generally-available/) | Generally available since 2026-10-07. bubblewrap and slirp4netns on Linux. Copilot only | Low |
+| [hoophq Fence](https://hoop.dev/labs/fence), [NockLock](https://pkg.go.dev/github.com/nocktechnologies/nocklock@v0.1.0) | Fence (MIT) blocks dangerous commands through Claude Code hooks; hoop.dev's gateway hides secrets behind placeholders. NockLock limits secrets, files and domains (not found again on 2026-12-23) | Medium. The name "fence" is used by more than one tool |
+
+Also seen on 2026-12-23: container wrappers for Claude Code such as
+[trailofbits/claude-code-devcontainer](https://github.com/trailofbits/claude-code-devcontainer) and
+[SandboxedClaudeCode](https://github.com/CaptainMcCrank/SandboxedClaudeCode). None of the tools found
+copies a project without its secret files and applies the agent's work only as an approved, fresh
+patch.
 
 **Possible edge (not proven yet):**
 - Secrets never enter the sandbox at all.

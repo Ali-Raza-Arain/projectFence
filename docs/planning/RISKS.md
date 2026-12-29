@@ -9,7 +9,7 @@ Likelihood (L) and impact (I) are estimates: H = high, M = medium, L = low.
 
 | ID | Risk | L | I | Mitigation | Owner of the next step |
 |---|---|---|---|---|---|
-| R-01 | **Differentiation is unproven.** Claude Code's own sandbox, h5i and Eclipse Enclave already cover much of the idea (PRD § 13) | H | M | The owner's daily use after the release (T6.5, optional; D65). Publish the escape tests. Check the landscape again before going public | Owner, before the release |
+| R-01 | **Differentiation is unproven.** Claude Code's own sandbox, h5i and Eclipse Enclave already cover much of the idea (PRD § 13) | H | M | The owner's daily use after the release (T6.5, optional; D65). Publish the escape tests. Check the landscape again before going public (done 2026-12-23, PRD § 13) | Owner, before the release |
 | R-02 | **The runtime will not run rootless on Ubuntu 24.04.** AppArmor restricts unprivileged user namespaces | M | H | **Closed 2026-11-12:** rootless Podman works with no root setup (T0.2, confirmed unconfined). bwrap is blocked (T0.3), so it is not used (ADR-0010) | Spike |
 | R-03 | **Claude Code does not work in the sandbox:** its login, the terminal, the proxy, or running with its own sandbox turned off (D52) | M | H | **Closed 2026-11-12:** login, terminal, proxy and token refresh all work (T0.4, T0.7). Claude Code's own sandbox stays off (D52) | Spike |
 | R-04 | **Claude Code changes and breaks the integration:** new domains, config paths or proxy behavior | M | M | Updates only on request (FR-SBX-010). Record the tested version (NFR-COMP-002). An integration test on each update | Ongoing |
