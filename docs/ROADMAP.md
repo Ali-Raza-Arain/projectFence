@@ -10,7 +10,7 @@ when its exit criteria have been shown to hold. The detailed tasks are in
 ```
 M0 Spike + proof of concept ──► M1 Foundation ──► M2 Policy + safe copy ──► M3 Network gateway
                                                                                    │
-        0.1.0 public ◄══ 2 weeks daily use ◄── M6 Audit, escape suite, docs ◄── M5 Review + apply ◄── M4 Sandbox + sessions
+        0.1.0 public ◄══ release checklist ◄── M6 Audit, escape suite, docs ◄── M5 Review + apply ◄── M4 Sandbox + sessions
 ```
 
 ## Release plan
@@ -18,7 +18,7 @@ M0 Spike + proof of concept ──► M1 Foundation ──► M2 Policy + safe c
 | Version | Contents | Visibility |
 |---|---|---|
 | (none) | No release before the MVP (D45) | Private repository |
-| 0.1.0 | M0–M6: every Must feature F-01 – F-14. SC-1, SC-2 and SC-3 met | **Public:** repository and package, after the name check (D15, D24) |
+| 0.1.0 | M0–M6: every Must feature F-01 – F-14. SC-1 and SC-2 met | **Public:** repository and package, after the name check (D15, D24) |
 | 0.2.0 | Should features F-15 – F-18 | Public |
 | Later | Could features F-19 – F-26, chosen by need | Public |
 
@@ -137,7 +137,6 @@ output escaping and the resource tracker.
 
 **Exit criteria:**
 - SC-1: the full escape suite passes on a clean Ubuntu 24.04 machine.
-- Then SC-3: two weeks of the owner's daily use with no damage.
 - Then the release checklist leads to 0.1.0.
 
 ---

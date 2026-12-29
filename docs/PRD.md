@@ -178,7 +178,7 @@ Milestones and versions are in the roadmap.
 |---|---|---|
 | SC-1 | Every escape test is blocked | The escape suite passes on Ubuntu 24.04 (the list is in the security model and the testing strategy) |
 | SC-2 | A stale patch is refused | A test changes a touched file in the original during a session, and apply is refused with the original unchanged |
-| SC-3 | Two weeks of real use with no damage | The owner uses ProjectFence on real projects for 2 weeks. "Damage" means any of these: an unapproved change to an original project, a secret file found in a workspace, or unreviewed work lost |
+| SC-3 | Retired 2026-12-23 (D65): 0.1.0 does not wait for two weeks of real use. The ID is not reused | – |
 
 ## 11. Constraints and assumptions
 
@@ -230,7 +230,7 @@ Checked on the web 2026-11-07. Details change quickly; check again before going 
 ## 14. Release criteria
 
 The repository goes public with the first release only when:
-- SC-1, SC-2 and SC-3 are met;
+- SC-1 and SC-2 are met;
 - the README and docs describe only what exists;
 - the security model, including what is not protected, is published;
 - the trademark check for the name is done (D24, D53);

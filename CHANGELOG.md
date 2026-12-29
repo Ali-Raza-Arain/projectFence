@@ -236,6 +236,8 @@ All notable changes to this project are documented here. The format follows
 - Contributor rules (`CONTRIBUTING.md`, `SECURITY.md`) and the pull request template.
 
 ### Changed
+- SC-3 (two weeks of real use) is retired: 0.1.0 is released on SC-1, SC-2 and the release
+  checklist. The daily use (T6.5) is optional, after the release (D65).
 - `docs/planning/RISKS.md` describes how reviews are really done: a security review and mutation
   runs at the end of each milestone. R-10 (patch edge cases) is mitigated (T6.6 preparation).
 - The relay container now owns the sandbox's network and user namespaces, and Claude Code's

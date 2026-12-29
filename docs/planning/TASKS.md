@@ -714,16 +714,17 @@ Owner decisions for this milestone: 2026-12-21. Each task puts its part into the
   - each kind of gap makes it fail, in a test;
   - an exception with no reason or step, for an unknown ID, or no longer needed is an error.
 
-### [ ] T6.5 👤 Two weeks of daily use
-- **Depends:** T6.1 – T6.4, and the M6 milestone review · **Covers:** SC-3
+### [ ] T6.5 👤 Two weeks of daily use (optional, after the release)
+- **Optional since 2026-12-23 (D65):** SC-3 is retired, and 0.1.0 does not wait for this task.
+- **Depends:** T6.6 · **Covers:** – (was SC-3)
 - **Do:** the owner uses ProjectFence on real projects for two weeks. The log has one line per day:
-  sessions, problems, damage (as PRD § 10 defines it). No project names or paths in it. The two weeks
+  sessions, problems, damage (as the log defines it). No project names or paths in it. The two weeks
   are 14 calendar days in a row, with a real session on at least 8 (owner decision 2026-12-21).
 - **Acceptance:** two weeks are logged with no damage. Every problem is fixed or has an owner
   decision. If there is damage, the owner decides whether the two weeks start again.
 
 ### [ ] T6.6 👤 Release 0.1.0
-- **Depends:** T6.5 · **Covers:** NFR-COMP-001, NFR-COMP-002, SC-1
+- **Depends:** T6.1 – T6.4, and the M6 milestone review · **Covers:** NFR-COMP-001, NFR-COMP-002, SC-1
 - **Files:** `docs/engineering/RELEASE_CHECKLIST.md`, `CHANGELOG.md`, `pyproject.toml`
 - **Do:** work through the release checklist, including `make escape` on a clean Ubuntu 24.04 x86_64
   machine. The owner tags, publishes and makes the repository public.
