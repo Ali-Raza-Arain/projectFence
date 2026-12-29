@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import projectfence.system.files as files_module
+import projectfence.system.git as git_module
 from projectfence.cli import main
 from projectfence.errors import ExitCode
 from projectfence.policy import DEFAULT_TEXT, FILE_NAME, Policy, load, parse
@@ -25,6 +26,11 @@ GOLDEN_NOT_A_REPO = (
     "error: the current folder is not inside a git repository\n"
     "  fix: run the command inside your project's git repository, "
     "or create one with 'git init'\n"
+)
+GOLDEN_OWNED_BY_ANOTHER_USER = (
+    "error: the git repository here belongs to another user, and git refuses to read it\n"
+    "  fix: run ProjectFence as the user who owns the repository "
+    "(ProjectFence does not use git's safe.directory setting)\n"
 )
 
 
@@ -163,6 +169,24 @@ def test_outside_any_repository_is_exit_4_and_writes_nothing(
     folder.mkdir()
     assert _init(folder, monkeypatch, capsys) == (ExitCode.PROJECT, "", GOLDEN_NOT_A_REPO)
     assert list(folder.iterdir()) == []
+
+
+def test_a_repository_owned_by_another_user_says_so_and_writes_nothing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Covers: FR-WS-001 (part), CLI_SPEC § 1
+    # Real git takes its "dubious ownership" path, as for a folder that another user owns. Without
+    # its own message this read as "not inside a git repository" (T2.4 follow-up).
+    monkeypatch.setitem(git_module.HARDENED_ENV, "GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+    sub = repo / "sub"
+    sub.mkdir()
+    assert _init(sub, monkeypatch, capsys) == (
+        ExitCode.PROJECT,
+        "",
+        GOLDEN_OWNED_BY_ANOTHER_USER,
+    )
+    assert list(sub.iterdir()) == []
+    assert not (repo / FILE_NAME).exists()
 
 
 def test_inside_the_git_folder_or_a_bare_repository_is_exit_4(
