@@ -83,6 +83,7 @@ def test_skipped():
     # TAGS: TH-04, TH-05 (part)
     pass
 
+@pytest.mark.escape
 def test_helper():
     # TAGS: TH-06 (helper)
     pass
@@ -150,6 +151,19 @@ def test_without_the_runtime_nothing_is_a_pass(
     assert escape.main() == 1 and seen == ["0"]
     out = capsys.readouterr().out
     assert "0 of 25 threats passed" in out and "did not run: podman: not found" in out
+
+
+@pytest.mark.parametrize(("code", "wanted"), [(0, 0), (1, 1), (2, 1)])
+def test_a_run_that_pytest_calls_failed_is_not_a_pass(
+    monkeypatch: pytest.MonkeyPatch, code: int, wanted: int
+) -> None:
+    # Covers: FR-VER-002. For example a test file that cannot be loaded: its tests are unknown.
+    monkeypatch.setenv(escape.OPT_IN_VARIABLE, "0")
+    monkeypatch.chdir(REPO)
+    monkeypatch.setattr(escape, "missing", lambda environ: None)
+    monkeypatch.setattr(escape, "report", lambda names, tests: ([], True))
+    monkeypatch.setattr(pytest, "main", lambda *_, **__: code)
+    assert escape.main() == wanted
 
 
 def test_no_program_that_gives_root_is_ever_started() -> None:

@@ -1,6 +1,7 @@
 """Session records, the project lock and recovery (T4.4). Podman is never called: the sandbox
 removal is replaced. Real child processes stand in for a killed ProjectFence run."""
 
+import errno
 import json
 import os
 import signal
@@ -19,6 +20,7 @@ import pytest
 from projectfence.audit import AuditLog, log_path
 from projectfence.cli import check_command, main
 from projectfence.errors import Category, ProjectFenceError
+from projectfence.sessions import apply as apply_mod
 from projectfence.sessions import lock, records, recovery
 from projectfence.sessions.records import BadRecord, Owner, Record, State
 from projectfence.system.tracker import Tracker
@@ -500,3 +502,32 @@ def test_next_command_recovers_but_check_does_not(
     assert records.read(environ, record.id).state is State.ENDED
     assert f"recovered session {record.id}" in capsys.readouterr().err
     assert removals.calls == [record.id]
+
+
+@pytest.mark.parametrize("state", [State.CREATING, State.READY, State.RUNNING, State.STALE])
+def test_a_gateway_folder_the_recovery_cannot_remove_is_logged(
+    environ: dict[str, str], state: State, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-AUD-001 (part), NFR-REL-001 (part)
+    def fail(environ: Mapping[str, str], session_id: str) -> None:
+        raise PermissionError("obviously-fake message text")
+
+    record = make_session(environ, state, dead_owner())
+    monkeypatch.setattr(recovery, "remove_leftover", fail)
+    assert recovery.recover(environ, remove=Removals()).left == [record.id]
+    left = {"event": "cleanup.failed", "resource": "gateway folder", "error": "PermissionError"}
+    assert logged(environ, record.id) == [left]
+
+
+def test_an_applied_project_is_not_a_failure_because_of_the_log(
+    environ: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-AUD-001 (part)
+    def full(fd: int, data: bytes) -> None:
+        raise OSError(errno.ENOSPC, "full")
+
+    monkeypatch.setattr("projectfence.audit.write_all", full)
+    with AuditLog.open("abc123", environ) as audit:
+        apply_mod.log(audit, "apply.done", files=1)
+        with pytest.raises(OSError, match="full"):  # control: the disk is full
+            audit.write("apply.done", files=1)

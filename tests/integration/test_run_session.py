@@ -21,7 +21,7 @@ from projectfence.envcheck import Check, Status
 from projectfence.errors import Category, Interrupted, ProjectFenceError
 from projectfence.policy import Policy
 from projectfence.sandbox import pin, podman
-from projectfence.sessions import lock, records
+from projectfence.sessions import lock, records, recovery
 from projectfence.sessions import run as run_mod
 from projectfence.sessions.network import Blocked
 from projectfence.sessions.records import State
@@ -482,3 +482,115 @@ def test_a_warning_is_logged(project: Path, environ: dict[str, str], fake: FakeS
     ended = start(project, environ, fake, FakeUi())
     found = [e for e in events(environ, ended.session_id) if e["event"] == "warning"]
     assert [e["kind"] for e in found if e["path"] == "out"] == ["outside-link"], found
+
+
+def test_a_log_that_misses_only_the_first_line_of_the_end_is_named(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Covers: FR-AUD-001 (part)
+    real = audit_mod.write_all
+
+    def full_for_the_end(fd: int, data: bytes) -> None:
+        if b"sandbox.ended" in data:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+        real(fd, data)
+
+    monkeypatch.setattr(audit_mod, "write_all", full_for_the_end)
+    assert run_cli(project, environ, fake, monkeypatch) == 0
+    assert "could not be written to the audit log" in capsys.readouterr().err
+    assert only_log(environ)[-1]["event"] == "changes.summary"
+
+
+def fail_record(monkeypatch: pytest.MonkeyPatch, state: State) -> None:
+    """The disk is full when the record gets to ``state``. The error names a file."""
+    real = records.write
+
+    def write(environ: Any, record: records.Record) -> None:
+        if record.state is state:
+            raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), HIDDEN)
+        real(environ, record)
+
+    monkeypatch.setattr(records, "write", write)
+
+
+def test_an_end_that_cannot_be_saved_is_a_warning_and_is_finished_later(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Covers: FR-SES-003, FR-SES-004, FR-SES-005
+    with monkeypatch.context() as patched:
+        fail_record(patched, State.ENDED)
+        assert run_cli(project, environ, fake, patched) == 0
+    err = capsys.readouterr().err
+    assert (
+        "warning: the end of the session could not be saved (No space left on device); "
+        "free some space, and the next command finishes it\n"
+    ) in err
+    assert HIDDEN not in err and "error:" not in err and "2 files changed" in err
+    (sid,) = records.session_ids(environ)
+    assert records.read(environ, sid).state is State.RUNNING and fake.stopped == 1
+    assert only_log(environ)[-1]["event"] == "changes.summary"
+
+    monkeypatch.setattr(records, "owner_alive", lambda owner: False)  # that command has ended
+    recovery.recover(environ, remove=lambda session_id, env: None)
+    assert records.read(environ, sid).state is State.ENDED
+    assert (records.sessions_folder(environ) / sid / "workspace" / "new.txt").exists()
+
+
+@pytest.mark.parametrize("state", [State.CREATING, State.READY, State.RUNNING])
+def test_a_full_disk_during_the_setup_is_not_called_a_bug(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: State,
+) -> None:
+    # Covers: NFR-SEC-003, NFR-USE-001, FR-AUD-001 (part)
+    fail_record(monkeypatch, state)
+    assert run_cli(project, environ, fake, monkeypatch) == 5
+    assert capsys.readouterr().err.endswith(
+        "error: the session could not be set up: No space left on device\n"
+        "  fix: free some disk space or check the permissions, then run again\n"
+    )
+    assert fake.states_with_agent == []  # the agent never started
+    assert records.session_ids(environ) == []  # so nothing of the session is kept
+    if state is not State.CREATING:  # before that, there is no log
+        log = only_log(environ)
+        assert (log[-1]["event"], log[-1]["exit_code"]) == ("session.failed", 5)
+
+
+def test_a_log_that_cannot_be_created_stops_the_start(
+    project: Path, environ: dict[str, str], fake: FakeSandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: NFR-SEC-003, FR-AUD-001 (part)
+    (Path(environ["XDG_STATE_HOME"]) / "projectfence").mkdir(parents=True)
+    (Path(environ["XDG_STATE_HOME"]) / "projectfence" / "logs").write_text("in the way")
+    assert run_cli(project, environ, fake, monkeypatch) == 5
+    assert fake.specs == [] and records.session_ids(environ) == []
+
+
+def test_a_bug_is_still_reported_if_the_log_cannot_be_opened_again(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Covers: FR-AUD-001 (part)
+    class Unopenable:
+        @staticmethod
+        def open(session: str, environ: Any) -> Any:
+            raise OSError(errno.ENOSPC, "full")
+
+    monkeypatch.setattr("projectfence.cli.AuditLog", Unopenable)
+    fake.open_error = RuntimeError(HIDDEN)
+    assert run_cli(project, environ, fake, monkeypatch) == 1
+    assert "the details were saved to" in capsys.readouterr().err

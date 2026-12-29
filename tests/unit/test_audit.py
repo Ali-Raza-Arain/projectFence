@@ -14,6 +14,7 @@ import pytest
 
 import projectfence.system.files as files
 from projectfence.audit import EVENTS, REDACTED, SECRET_NAME, AuditLog, log_path
+from projectfence.cli.crash import MAX_AUDIT_FRAMES, audit_fields
 
 SESSION = "k3f9qa"
 TS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z")
@@ -339,3 +340,22 @@ def test_a_closed_log_refuses_writes_and_closes_twice(tmp_path: Path) -> None:
     log.close()
     with pytest.raises(ValueError):
         log.write("discard.done")
+
+
+def test_endless_recursion_gives_only_the_innermost_locations() -> None:
+    # Covers: FR-AUD-001 (part)
+    def deeper(left: int) -> None:
+        if left == 0:
+            raise RuntimeError("obviously-fake message text")
+        deeper(left - 1)
+
+    def outer() -> None:
+        deeper(50)
+
+    with pytest.raises(RuntimeError) as caught:
+        outer()
+    fields = audit_fields(caught.value)
+    where = fields["locations"]
+    assert isinstance(where, list) and len(where) == MAX_AUDIT_FRAMES
+    assert all(place.endswith(" in deeper") for place in where)  # the outer ones are left out
+    assert "obviously-fake" not in str(fields)
