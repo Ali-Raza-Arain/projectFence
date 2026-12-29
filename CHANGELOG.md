@@ -236,6 +236,8 @@ All notable changes to this project are documented here. The format follows
 - Contributor rules (`CONTRIBUTING.md`, `SECURITY.md`) and the pull request template.
 
 ### Changed
+- `docs/planning/RISKS.md` describes how reviews are really done: a security review and mutation
+  runs at the end of each milestone. R-10 (patch edge cases) is mitigated (T6.6 preparation).
 - The relay container now owns the sandbox's network and user namespaces, and Claude Code's
   container joins them with an empty read-only `/sys` (T4.5; ADR-0011 amended). Before, Podman
   started Claude Code together with the relay, before the relay was ready and before the
