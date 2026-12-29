@@ -31,8 +31,9 @@ projectfence = "projectfence.cli:main"
 packages = ["src/projectfence"]
 
 [tool.hatch.build.targets.sdist]
-# An explicit list, so only these files end up in the sdist.
-include = ["src/projectfence", "tests", "LICENSE", "README.md", "pyproject.toml"]
+# An explicit list, so only these files end up in the sdist. The leading "/"
+# anchors each pattern at the top: without it, "README.md" also matches docs/README.md.
+include = ["/src/projectfence", "/tests", "/LICENSE", "/README.md", "/pyproject.toml"]
 
 [tool.ruff]
 line-length = 100
