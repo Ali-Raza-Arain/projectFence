@@ -285,6 +285,8 @@ Every error has a second line, `fix:`, that says what to do. Start with `project
 | `another ProjectFence run or apply is busy in this project` | Finish it in its own terminal. An `apply` that waits for your answer counts |
 | `the project changed while it was copied` | A build or watcher was writing. Stop it, then run again |
 | `this needs a confirmation, but there is no terminal to ask` | Run it in a terminal. Only `discard` and `logout` have `--yes` |
+| `the session could not be set up: …` | Nothing was started or kept. Free some disk space, or check the permissions of `~/.local/share/projectfence` and `~/.local/state/projectfence` |
+| `the end of the session could not be saved` | Your work is kept. Free some disk space; the next `projectfence` command finishes the session, and you can review it |
 | `refused: <file>: changed in the project …` | You and the agent both changed that file. Copy what you need from the session's `workspace/` by hand, or start a new session |
 | `pattern looks like an absolute host path` | Write paths from the project's top folder, without `/home/…` |
 | `domain may not contain a scheme` | Write `pypi.org`, not `https://pypi.org` |

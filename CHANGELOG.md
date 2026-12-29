@@ -15,7 +15,8 @@ All notable changes to this project are documented here. The format follows
   PASS, FAIL or NOT RUN for each threat.
 - The audit log is complete (T6.1): a session that fails before the agent starts writes
   `session.failed`, an error is no longer logged as a signal, and bugs and failed cleanups are logged.
-  A full disk at the end of a session gives a warning instead of an internal error.
+  A full disk at the end of a session gives a warning instead of an internal error, and exit 5 with a
+  clear message while a session is set up (M6 review).
 - Host-side attack and crash tests (T5.6): a hostile session against the real commands on a
   terminal, and an apply, restore and discard that are killed, or meet a full disk, at every single
   change to the disk.

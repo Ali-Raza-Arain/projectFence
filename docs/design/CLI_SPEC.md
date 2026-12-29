@@ -82,7 +82,7 @@ escape those too, so each message stays exactly two lines.
 | 2 | USAGE | Unknown command or option, a bad argument, or a confirmation needed without a terminal |
 | 3 | POLICY | The policy file is invalid (FR-POL-005) |
 | 4 | PROJECT | Not inside a git repository, no such session, or the session's project is missing |
-| 5 | ENVIRONMENT | A prerequisite is missing (FR-ENV-005), or `ANTHROPIC_API_KEY` is not set for `--api-key-env` |
+| 5 | ENVIRONMENT | A prerequisite is missing (FR-ENV-005), `ANTHROPIC_API_KEY` is not set for `--api-key-env`, or a disk or permission problem stopped the command |
 | 6 | SANDBOX | The sandbox or the gateway failed to start, or stopped unexpectedly |
 | 7 | REFUSED | A safety refusal: apply refused (FR-APP-002 – 004, 012), the project is locked by a running session, or the session is running |
 | 8 | CLEANUP | The main action finished, but cleanup failed. What is left is named (architecture § 10) |
@@ -202,6 +202,12 @@ At the end, it prints (FR-SES-008, FR-NET-007):
         projectfence discard k3f9qa
   ```
   If nothing changed, and there is nothing apply would refuse, only `discard` is named.
+
+A disk or permission problem (owner decisions 2026-12-21):
+- before the agent starts: `the session could not be set up: <reason>`, without a path, and exit 5.
+  Nothing is kept;
+- at the end, when the session's record cannot be saved: a warning, and exit 0. The sandbox is gone
+  and the workspace is kept; the next command finds the record and marks the session as ended.
 
 Exit codes:
 - 0 when Claude Code exits, whatever its own code (which is shown);
