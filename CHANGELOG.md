@@ -247,6 +247,8 @@ All notable changes to this project are documented here. The format follows
   (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
 
 ### Fixed
+- The source package holds only the files it lists: its include patterns are anchored at the top,
+  so the `docs/` READMEs no longer slip in (T6.6 preparation).
 - Ctrl+C (or SIGTERM, SIGHUP) could be swallowed, and the command went on: for example while leftover
   sessions were recovered, or while `podman` or `git` was looked up. It now always stops the command
   (M5 review).
