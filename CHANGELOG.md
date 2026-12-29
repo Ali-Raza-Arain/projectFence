@@ -252,6 +252,8 @@ All notable changes to this project are documented here. The format follows
   (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
 
 ### Fixed
+- The runtime sandbox tests no longer need a spike image that only the development machine had:
+  by default they use ProjectFence's own image (T6.6).
 - The escape test for TH-01 failed on a clean machine whose user is named `ubuntu`: it checked only
   that the home path was absent, and the image had its own `/home/ubuntu`. It now checks that the
   host's folder itself (device and inode) is not there, and the default image no longer has the
