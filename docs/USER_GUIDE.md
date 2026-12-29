@@ -282,6 +282,7 @@ Every error has a second line, `fix:`, that says what to do. Start with `project
 | Message | What it means |
 |---|---|
 | `warn apparmor` in `check` | You are in an IDE's terminal. Use a normal one |
+| `the git repository here belongs to another user, and git refuses to read it` | Run ProjectFence as the user who owns the repository. git's `safe.directory` setting does not help: ProjectFence ignores your global git settings on purpose |
 | `another ProjectFence run or apply is busy in this project` | Finish it in its own terminal. An `apply` that waits for your answer counts |
 | `the project changed while it was copied` | A build or watcher was writing. Stop it, then run again |
 | `this needs a confirmation, but there is no terminal to ask` | Run it in a terminal. Only `discard` and `logout` have `--yes` |

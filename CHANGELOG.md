@@ -247,6 +247,8 @@ All notable changes to this project are documented here. The format follows
   (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
 
 ### Fixed
+- A repository owned by another user is no longer reported as "not inside a git repository": the
+  message says that git refuses it and what to do (exit 4, T2.4 follow-up).
 - The source package holds only the files it lists: its include patterns are anchored at the top,
   so the `docs/` READMEs no longer slip in (T6.6 preparation).
 - Ctrl+C (or SIGTERM, SIGHUP) could be swallowed, and the command went on: for example while leftover
