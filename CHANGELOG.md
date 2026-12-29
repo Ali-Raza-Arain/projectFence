@@ -252,6 +252,10 @@ All notable changes to this project are documented here. The format follows
   (T3.4). An unusable `XDG_RUNTIME_DIR` stays exit 5.
 
 ### Fixed
+- The escape test for TH-01 failed on a clean machine whose user is named `ubuntu`: it checked only
+  that the home path was absent, and the image had its own `/home/ubuntu`. It now checks that the
+  host's folder itself (device and inode) is not there, and the default image no longer has the
+  unused `ubuntu` user (T6.6).
 - A repository owned by another user is no longer reported as "not inside a git repository": the
   message says that git refuses it and what to do (exit 4, T2.4 follow-up).
 - The source package holds only the files it lists: its include patterns are anchored at the top,
