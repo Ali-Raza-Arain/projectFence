@@ -6,3 +6,6 @@ RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates git python3 \
  && rm -rf /var/lib/apt/lists/*
+# The base image's unused user "ubuntu" and its /home/ubuntu: nothing in the sandbox needs them, and
+# a host user also named "ubuntu" would see a folder with their home's path (T6.6).
+RUN userdel --remove ubuntu && test ! -e /home/ubuntu
