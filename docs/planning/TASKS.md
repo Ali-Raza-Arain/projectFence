@@ -717,7 +717,8 @@ Owner decisions for this milestone: 2026-12-21. Each task puts its part into the
 ### [ ] T6.5 👤 Two weeks of daily use
 - **Depends:** T6.1 – T6.4, and the M6 milestone review · **Covers:** SC-3
 - **Do:** the owner uses ProjectFence on real projects for two weeks. The log has one line per day:
-  sessions, problems, damage (as PRD § 10 defines it). No project names or paths in it.
+  sessions, problems, damage (as PRD § 10 defines it). No project names or paths in it. The two weeks
+  are 14 calendar days in a row, with a real session on at least 8 (owner decision 2026-12-21).
 - **Acceptance:** two weeks are logged with no damage. Every problem is fixed or has an owner
   decision. If there is damage, the owner decides whether the two weeks start again.
 
