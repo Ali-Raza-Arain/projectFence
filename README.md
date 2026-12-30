@@ -26,6 +26,7 @@ The agent can reach only Anthropic's API and login servers, and the domains you 
 - Python 3.12 or newer, and git 2.43 or newer.
 - Podman 4.9 or newer: `sudo apt install podman`. ProjectFence itself never needs root.
 - Claude Code, installed with its native installer. An npm install does not work in the sandbox.
+  0.1.0 was tested with Claude Code 2.1.357.
 
 ## Install
 
