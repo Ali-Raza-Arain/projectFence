@@ -93,8 +93,8 @@ Version rules:
 
 ## 7. Commits and changes
 
-- One task per commit, in Conventional Commits form, naming the task. For example:
-  `feat(policy): match patterns against parent folders (T2.2)`.
+- One task per commit. The message is a short imperative summary with no type prefix
+  (CONTRIBUTING § Commit messages), for example `Match policy patterns against parent folders`.
 - Specs change in the same commit as code that changes behavior. A change of direction needs an
   ADR.
 - Never commit secrets, real keys, machine-specific paths or host names. Test keys are obviously

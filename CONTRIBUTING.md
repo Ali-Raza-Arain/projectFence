@@ -36,13 +36,14 @@ Podman, the runtime chosen in ADR-0010.
 
 ## Commit messages
 
-Use [Conventional Commits](https://www.conventionalcommits.org/), and name the task:
+A short summary in the imperative mood, with no type prefix (no `feat:`, `fix:` and the like).
+Add a body when the reason for the change is not obvious from the summary.
 
 ```
-feat(policy): reject '..' segments in patterns (T2.2)
-fix(apply): restore backup when a write fails (T5.4)
-test(escape): planted core.fsmonitor never runs on the host (T5.6)
-docs(adr): accept ADR-0010 sandbox runtime (T0.8)
+Reject '..' segments in policy patterns
+Restore the backup when a write fails during apply
+Check that a planted core.fsmonitor never runs on the host
+Accept ADR-0010, the sandbox runtime
 ```
 
 ## Tests
@@ -67,6 +68,18 @@ needs root.**
 - Add a fallback that starts a session when a boundary failed to set up.
 - Put real secrets, tokens, host names or personal paths in code, fixtures, logs or commits.
 - Claim support for a platform or a Claude Code version that has not been tested.
+- Leave a sandbox, a process or the gateway running after a session ends, or remove a resource
+  that ProjectFence did not record itself.
+- Need root.
+- Add a security test that was never shown to fail with its control removed.
+
+## Security-sensitive code
+
+Anything in `sandbox/`, `gateway/`, `changes/`, `apply/`, `workspace/`, `policy/`, `auth/` or
+`system/` under `src/projectfence/` is security-sensitive. A change there is reviewed against
+[SECURITY_MODEL.md](docs/security/SECURITY_MODEL.md) and
+[CODING_STANDARDS § 4](docs/engineering/CODING_STANDARDS.md), and every control it adds or
+changes has a test that fails when the control is removed.
 
 ## Architecture decisions
 
