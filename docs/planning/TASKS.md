@@ -736,7 +736,7 @@ Owner decisions for this milestone: 2026-12-21. Each task puts its part into the
 Owner decisions for this milestone: 2026-12-31 (D67 – D71). Each task puts its part into the specs, with new
 requirement IDs, in the same change as its tests.
 
-### [ ] T7.1 `replace` in the policy
+### [x] T7.1 `replace` in the policy
 - **Depends:** T6.6 · **Covers:** F-15 (part), FR-POL-004, FR-POL-005, FR-POL-011
 - **Files:** `src/projectfence/policy/`, `src/projectfence/cli/`, `pyproject.toml`, POLICY_SPEC, CLI_SPEC, tests
 - **Do:**

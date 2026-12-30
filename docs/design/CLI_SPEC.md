@@ -124,7 +124,9 @@ Checks the machine and the policy. It changes nothing (FR-ENV-003).
 3. Approval: whether the current policy file is approved for this project (FR-POL-011). `check`
    never approves a policy; only `run` does.
 4. Policy effect (FR-POL-007): for each list, the number of files it matches. With `--files`, the
-   matched paths too. Excluded files are always listed by path.
+   matched paths too. Excluded files are always listed by path. If the policy has replacements, a
+   `replace` row lists them, and each stand-in that cannot be used (POLICY_SPEC § 5.1) is a `fail` row,
+   exit 3 (owner decision 2026-12-31).
 
 Output: one row per check, with `ok`, `warn` or `fail`, the detail, and a fix for each `warn` or
 `fail`. Layout (owner decision 2026-12-07, T2.10): the status padded to 6 columns, the check name
@@ -162,7 +164,9 @@ approved for this project, `run` first shows what the file allows beyond the def
 - default exclusions it drops;
 - include patterns;
 - the sandbox image, if it sets one (owner decision 2026-12-07: a hostile repository could pick
-  another local image).
+  another local image);
+- replaced files: each excluded path, and on the next line the file whose content the agent sees there
+  (POLICY_SPEC § 5.1). Two lines, so that a file name cannot imitate the separator.
 
 A new or changed file asks even when it allows nothing beyond the defaults; the screen then says
 so.

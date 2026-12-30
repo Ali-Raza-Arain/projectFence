@@ -33,6 +33,7 @@ from projectfence.project import current_folder, find_root
 from projectfence.project.inspect import Origin, inspect
 from projectfence.sandbox import pin, prerequisites
 from projectfence.workspace.plan import Action, Reason, make_plan
+from projectfence.workspace.replacements import bad_stand_ins
 
 _STATUS_WIDTH = 6
 _NAME_WIDTH = 10
@@ -102,6 +103,13 @@ def project_checks(
     rows.append(Check(Status.OK, "exclude", _count(excluded), paths=excluded))
     rows.append(Check(Status.OK, "read_only", _count(read_only), paths=read_only if files else ()))
     rows.append(Check(Status.OK, "include", _count(included), paths=included if files else ()))
+    if policy.replacements:
+        shown = tuple(f"{path} (content of {source})" for path, source in policy.replacements)
+        rows.append(Check(Status.OK, "replace", _count(shown), paths=shown))
+        rows += [
+            Check(Status.FAIL, "replace", bad.message, bad.fix, Category.POLICY)
+            for bad in bad_stand_ins(plan.project, policy)
+        ]
     return rows, policy.image
 
 

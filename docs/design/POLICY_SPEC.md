@@ -39,6 +39,9 @@ read_only:                  # copied, visible, cannot be changed (FR-SBX-007, FR
 include:                    # gitignored files to copy anyway, unless excluded (D19, D26)
   - "vendor/generated/"
 
+replace:                    # excluded path: the file that stands in for it (§ 5.1, D68)
+  ".env": ".env.example"
+
 network:
   allow:                    # domains reachable besides the Anthropic API (FR-NET-003)
     - "pypi.org"
@@ -59,6 +62,7 @@ sandbox:                    # optional (FR-SBX-014)
 | `exclude` | list of patterns | no | the default list (§ 4) whenever the key is absent, even if the file exists. When the key is present, exactly that list applies (D37) |
 | `read_only` | list of patterns | no | `[]` |
 | `include` | list of patterns | no | `[]` |
+| `replace` | mapping of paths: an excluded path to the file that stands in for it (§ 5.1) | no | none |
 | `network.allow` | list of domain names | no | `[]` |
 | `limits.memory_mib` | integer ≥ 512 | no | 4096 (D58) |
 | `limits.cpus` | number > 0, at most the host's CPU count | no | 2 (D58) |
@@ -148,6 +152,28 @@ matches `exclude` or `read_only` is refused, including a new file that did not e
 (FR-APP-002). This also covers paths the sandbox could not protect, such as a new file matching
 a read-only pattern. Submodule content counts as read-only (D38).
 
+### 5.1 Replacements (`replace`, D68, since 0.2.0)
+
+> The key, the approval screen and `check` exist (T7.1). The copy into the workspace comes with T7.2; until
+> then, `run` does not use the key.
+
+`replace` names, for an excluded path, another file of the project that stands in for it. With
+`".env": ".env.example"`, the sandbox has a `.env` with the content of `.env.example`. The real `.env` is
+never read.
+
+- **Nothing is found automatically.** Only what the policy names is replaced.
+- **Both sides are plain paths** relative to the project root, not patterns. Refused: patterns (`*`, `?`, `[`,
+  a leading `!`), a leading `/` or `~`, a trailing `/`, backslashes, empty, `.` and `..` segments, control
+  characters, and any path into `.git`.
+- **The replaced path must be excluded** by the `exclude` list in force, and it may not be inside another
+  replaced path. A file cannot stand in for itself, and the policy file can be on neither side.
+- **The stand-in must be a regular file that git tracks in the project itself.** An untracked or ignored
+  file, a symlink, a missing file and a file in a submodule are refused as a policy problem (exit 3), by
+  `check` and by `run`. So a policy cannot name an ignored `.env` as the stand-in.
+- **The stand-in may itself be excluded:** the default list matches `.env.example` through `.env.*`.
+- **What is left:** a secret that is committed to git can be named as a stand-in. The approval screen shows
+  every entry (CLI_SPEC § 3.3).
+
 ## 6. Domain names (`network.allow`)
 
 - **Accepted forms:**
@@ -182,6 +208,8 @@ All problems are reported together, not just the first one.
 ## 8. Versioning
 
 - `version: 1` is this document.
-- A future format change uses `version: 2`. ProjectFence then either reads both versions or
+- A new optional key does not change the version (owner decision 2026-12-31): an older ProjectFence refuses
+  the file with `unknown key`, and never ignores the key.
+- A change in what an existing file means uses `version: 2`. ProjectFence then either reads both versions or
   explains how to migrate.
 - A file with an unknown version is an error.

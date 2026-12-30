@@ -42,9 +42,10 @@ class Extras:
     dropped: tuple[str, ...]  # default exclusions the policy does not keep
     include: tuple[str, ...]  # ignored files copied anyway
     image: str | None  # a sandbox image other than ProjectFence's own (owner decision 2026-12-07)
+    replacements: tuple[tuple[str, str], ...] = ()  # (excluded path, its stand-in), D68
 
     def empty(self) -> bool:
-        return not (self.domains or self.dropped or self.include or self.image)
+        return not (self.domains or self.dropped or self.include or self.image or self.replacements)
 
 
 def project_id(project_root: Path) -> str:
@@ -59,6 +60,7 @@ def extras(policy: Policy) -> Extras:
         dropped=tuple(p for p in DEFAULT_EXCLUDE if p not in policy.exclude),
         include=policy.include,
         image=policy.image,
+        replacements=policy.replacements,
     )
 
 

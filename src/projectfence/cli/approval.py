@@ -30,6 +30,11 @@ def lines(policy_extras: approval.Extras) -> list[str]:
         if items:
             out.append(f"  {title}:")
             out.extend(f"    {item}" for item in items)
+    if policy_extras.replacements:
+        # Two lines for each: on one line, a file name could imitate the separator.
+        out.append("  replaced files (the agent sees the second file's content at the first path):")
+        for path, source in policy_extras.replacements:
+            out += [f"    {path}", f"      content of: {source}"]
     return out
 
 

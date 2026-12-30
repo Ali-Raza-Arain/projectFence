@@ -17,6 +17,9 @@ Patterns in ``exclude``, ``read_only`` and ``include`` are checked with ``patter
 (T2.2), each with its own line. The host-path rule needs the first segment of the project's real
 location (``host_top``). Domain names in ``network.allow`` are checked and normalized with
 ``domains`` (T2.3).
+
+Paths in ``replace`` are checked with ``replacements`` (T7.1), then against the ``exclude`` list in
+force: only an excluded path can be replaced.
 """
 
 import hashlib
@@ -29,7 +32,7 @@ from pathlib import Path
 import yaml
 
 from projectfence.errors import Category, ProjectFenceError
-from projectfence.policy import domains, patterns
+from projectfence.policy import domains, patterns, replacements
 from projectfence.system.files import open_regular
 
 FILE_NAME = ".projectfence.yaml"
@@ -70,6 +73,8 @@ class Policy:
     allow: tuple[str, ...] = ()  # network.allow
     limits: Limits = field(default_factory=Limits)
     image: str | None = None
+    # ``replace``: (excluded path, the file that stands in for it), in the order of the file (D68).
+    replacements: tuple[tuple[str, str], ...] = ()
     source: str = "defaults"  # "file" or "defaults" (the audit event policy.loaded)
     version: int = 1
     # The SHA-256 (hex) of the exact bytes that were parsed; None for the defaults. Approval
@@ -186,6 +191,42 @@ class _Checker:
                 continue
             out.append(item.value)
 
+    def path_map(self, node: yaml.Node, path: str, out: list[tuple[str, str, yaml.Node]]) -> None:
+        """The ``replace`` mapping: (excluded path, stand-in, key node) per good entry."""
+        if not self.plain(node, path):
+            return
+        if not isinstance(node, yaml.MappingNode) or node.tag != "tag:yaml.org,2002:map":
+            fix = 'write one line for each file, for example ".env": ".env.example"'
+            self.problem(path, "expected a mapping of paths", fix, node)
+            return
+        present: set[str] = set()
+        for key_node, value_node in node.value:
+            if not isinstance(key_node, yaml.ScalarNode) or key_node.tag != _STR:
+                self.problem(path, "every key must be text", "quote the path", key_node)
+                continue
+            name = key_node.value
+            where = f"{path}[{name}]"
+            if name in present:
+                self.problem(where, "this path appears twice", "keep only one of them", key_node)
+                continue
+            present.add(name)
+            if id(key_node) in self.seen or id(value_node) in self.seen:
+                self.problem(where, "anchors and aliases are not allowed", "write it out", key_node)
+                continue
+            self.seen.update((id(key_node), id(value_node)))
+            found = replacements.problem(name)
+            if found is not None:
+                self.problem(where, found[0], found[1], key_node)
+            if not isinstance(value_node, yaml.ScalarNode) or value_node.tag != _STR:
+                fix = "write the path of the file that stands in for it, in quotes"
+                self.problem(where, "expected a path", fix, value_node)
+                continue
+            source = replacements.problem(value_node.value)
+            if source is not None:
+                self.problem(where, f"the stand-in: {source[0]}", source[1], value_node)
+            if found is None and source is None:
+                out.append((name, value_node.value, key_node))
+
     def number(self, node: yaml.Node, path: str, *, whole: bool) -> int | float | None:
         if not self.plain(node, path):
             return None
@@ -201,6 +242,28 @@ class _Checker:
         return value
 
 
+def _check_replacements(
+    checker: _Checker, entries: list[tuple[str, str, yaml.Node]], exclude: tuple[str, ...]
+) -> None:
+    """The rules that need the whole file: ``exclude`` may come after ``replace`` in it."""
+    excluded = patterns.PatternSet.compile(exclude)
+    names = {name for name, _, _ in entries}
+    for name, source, node in entries:
+        where = f"replace[{name}]"
+        parents = name.split("/")[:-1]
+        if FILE_NAME in (name, source):
+            checker.problem(where, "the policy file cannot be used here", "remove it", node)
+        elif not excluded.matches(name):
+            fix = "add it to 'exclude', or remove it here: a file that is not excluded is copied"
+            checker.problem(where, "this path is not excluded", fix, node)
+        elif name == source:
+            fix = "name another file, without secrets, such as '.env.example'"
+            checker.problem(where, "a file cannot stand in for itself", fix, node)
+        elif any("/".join(parents[:end]) in names for end in range(1, len(parents) + 1)):
+            fix = "keep only one of the two: a path cannot be both a file and a folder"
+            checker.problem(where, "it is inside another replaced path", fix, node)
+
+
 def _check(
     loader: yaml.SafeLoader, root: yaml.Node | None, host_cpus: int, host_top: str | None
 ) -> Policy:
@@ -210,6 +273,7 @@ def _check(
     cpus: list[float] = []
     image: list[str] = []
     version: list[int] = []
+    replaced: list[tuple[str, str, yaml.Node]] = []
 
     def check_version(node: yaml.Node, path: str) -> None:
         value = checker.number(node, path, whole=True)
@@ -281,6 +345,7 @@ def _check(
         "exclude": pattern_list("exclude"),
         "read_only": pattern_list("read_only"),
         "include": pattern_list("include"),
+        "replace": lambda node, path: checker.path_map(node, path, replaced),
         "network": section({"allow": domain_list}),
         "limits": section(
             {
@@ -298,10 +363,13 @@ def _check(
         present = checker.mapping(root, "", top)
     if isinstance(root, yaml.MappingNode) and "version" not in present:
         checker.problem("", "the key 'version' is missing", "add 'version: 1' at the top", root)
+    exclude = tuple(lists["exclude"]) if "exclude" in present else DEFAULT_EXCLUDE
+    if not any(found.path.startswith("exclude") for found in checker.problems):
+        _check_replacements(checker, replaced, exclude)  # else: wrong only because exclude is
     if checker.problems:
         raise PolicyError(checker.problems)
     return Policy(
-        exclude=tuple(lists["exclude"]) if "exclude" in present else DEFAULT_EXCLUDE,
+        exclude=exclude,
         read_only=tuple(lists["read_only"]),
         include=tuple(lists["include"]),
         allow=tuple(domains.normalize(name) for name in lists["allow"]),
@@ -311,6 +379,7 @@ def _check(
             pids=whole_limits.get("pids", Limits.pids),
         ),
         image=image[0] if image else None,
+        replacements=tuple((name, source) for name, source, _ in replaced),
         source="file",
         version=version[0],
     )

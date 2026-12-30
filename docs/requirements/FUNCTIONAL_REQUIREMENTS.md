@@ -49,14 +49,14 @@ document says *what* must happen, not the syntax.
 | FR-POL-001 | MUST | On request, the tool creates a policy file in the project root. The file contains the default exclusions (FR-POL-003) and an allowlist that holds only the Anthropic API | K2, K3, F-A |
 | FR-POL-002 | MUST NOT | Creating a policy file never overwrites an existing one | N1 |
 | FR-POL-003 | MUST | Default exclusions are `.env`, `.env.*`, `*.pem`, `*.key`, and any `secrets/` folder anywhere in the project. When no policy file exists, these defaults apply | K2 |
-| FR-POL-004 | MUST | The policy has four lists: **exclude**, **read-only**, **include** (gitignored files to copy) and **allowed domains**. It may also set sandbox limits (FR-SBX-006). It has no writable list. The syntax is in the policy spec | K3, D26 |
-| FR-POL-005 | MUST | An invalid policy stops the session from starting. Invalid means unknown keys, wrong types or bad patterns. Each problem is named with its location in the file | K3 |
+| FR-POL-004 | MUST | The policy has four lists: **exclude**, **read-only**, **include** (gitignored files to copy) and **allowed domains**. It may also set sandbox limits (FR-SBX-006), and name for an excluded path the file that stands in for it (`replace`, D68). It has no writable list. The syntax is in the policy spec | K3, D26 |
+| FR-POL-005 | MUST | An invalid policy stops the session from starting. Invalid means unknown keys, wrong types, bad patterns, or a stand-in that is not a regular file tracked by git in the project (D68). Each problem is named with its location in the file | K3 |
 | FR-POL-006 | MUST | The user can check the policy without starting a session. The check runs the same validation as FR-POL-005 | D28, US-15 |
 | FR-POL-007 | SHOULD | The policy check shows which files each list matches, including every file that will be excluded | US-02, US-15 |
 | FR-POL-008 | MUST | Exclude beats read-only. Include only adds gitignored files to the copy and never overrides exclude. Every path that is neither excluded nor read-only is writable | K3, D18, D26 |
 | FR-POL-009 | MUST | Patterns are matched against paths relative to the project root, after `.` and `..` are resolved. No pattern can select a path outside the project root | K3 |
 | FR-POL-010 | MUST | The policy file itself is treated as excluded. It is never copied into the workspace, and a change set that touches it is refused. *Reason: otherwise the agent could widen its own limits for the next session* | N1, N2 (derived) |
-| FR-POL-011 | MUST | Before a session uses a policy file that is new, or changed since the user last approved it for this project, the tool shows what it allows beyond the defaults (allowed domains, default exclusions it drops, include patterns, and the sandbox image if it sets one) and asks for approval. The approval is stored outside the project with the file's hash. Without a terminal, the session does not start. Using the defaults (no file) needs no approval | D40 |
+| FR-POL-011 | MUST | Before a session uses a policy file that is new, or changed since the user last approved it for this project, the tool shows what it allows beyond the defaults (allowed domains, default exclusions it drops, include patterns, replaced files with their stand-ins, and the sandbox image if it sets one) and asks for approval. The approval is stored outside the project with the file's hash. Without a terminal, the session does not start. Using the defaults (no file) needs no approval | D40 |
 
 ## 3. Workspace and copy (FR-WS)
 
