@@ -3,8 +3,9 @@
     PROJECTFENCE_SANDBOX_TESTS=1 .venv/bin/pytest -m sandbox tests/sandbox -v
 
 Images (no download here, ``--pull=never``): the agent uses ``PROJECTFENCE_TEST_AGENT_IMAGE``
-(default busybox, as in T3.5). The relay uses ``PROJECTFENCE_TEST_RELAY_IMAGE`` in place of
-ProjectFence's default image, which ``update`` builds only from T4.2 on.
+(default busybox, as in T3.5). The relay uses ``PROJECTFENCE_TEST_RELAY_IMAGE``, by default
+ProjectFence's own image from ``projectfence update``. (Until T6.6 the default was a T3.3 spike
+image that only the development machine had, so these tests failed on a clean machine.)
 
 The "Claude Code binary" here is a small ``sh`` script. Checks run with ``podman exec`` inside the
 agent's container, never on the host.
@@ -27,7 +28,7 @@ from projectfence.system.tracker import Tracker
 pytestmark = pytest.mark.sandbox
 
 AGENT_IMAGE = os.environ.get("PROJECTFENCE_TEST_AGENT_IMAGE", "docker.io/library/busybox:1.36")
-RELAY_IMAGE = os.environ.get("PROJECTFENCE_TEST_RELAY_IMAGE", "localhost/pf-spike-relay:t33")
+RELAY_IMAGE = os.environ.get("PROJECTFENCE_TEST_RELAY_IMAGE", podman.DEFAULT_IMAGE)
 ODD = 'odd:name,with"quote'
 LIMITS = Limits(memory_mib=512, cpus=1, pids=256)
 ALLOWED_ENV = {
