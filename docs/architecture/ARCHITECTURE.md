@@ -155,6 +155,9 @@ Dependencies point downward only:
      unreadable file stops it too, naming the file (exit 4); a write failure is exit 5 (T2.7).
    - **Other file types** (devices, FIFOs, sockets): skipped and reported.
 
+   - **Replacements** (`replace`, FR-WS-012): last, the stand-in's content is written at the excluded
+     path. They are mounted read-only and have no fingerprint, because apply never touches them.
+
    Each copied file's fingerprint is recorded: the SHA-256 of exactly the bytes copied, with the
    original's mode, or the target for a symlink, in `fingerprints` (JSON, 0600).
 4. `workspace` creates:

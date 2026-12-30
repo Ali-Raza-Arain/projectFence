@@ -750,7 +750,7 @@ requirement IDs, in the same change as its tests.
   - a changed `replace` needs a new approval, and the screen names both paths, escaped;
   - a policy without `replace` behaves as in 0.1.0.
 
-### [ ] T7.2 🧪 Replacements in the workspace
+### [x] T7.2 🧪 Replacements in the workspace
 - **Depends:** T7.1 · **Covers:** F-15, FR-POL-003, FR-WS-011, FR-SBX-007, FR-APP-002, TH-02, TH-07, TH-23
 - **Files:** `src/projectfence/workspace/`, `src/projectfence/sessions/`, SECURITY_MODEL, SESSION_SPEC, tests
 - **Do:**

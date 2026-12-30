@@ -61,6 +61,7 @@ EVENTS: dict[str, dict[str, FieldType]] = {
         "read_only": "count",
         "included": "count",
         "allowed_domains": "count",
+        "replaced": "count",
     },
     "copy.done": {"files": "count", "bytes": "count"},
     "sandbox.started": {

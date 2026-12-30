@@ -216,6 +216,36 @@ def test_read_only_files_reach_the_sandbox(
     assert fake.specs[0].read_only == ("docs/guide.md",)
 
 
+def test_a_replacement_reaches_the_sandbox_read_only(
+    project: Path, environ: dict[str, str], fake: FakeSandbox
+) -> None:
+    # Covers: FR-WS-012, FR-SBX-007 (part), FR-AUD-001 (part), TH-02 (part)
+    (project / "sample").write_text("FAKE=dummy\n")
+    git(["add", "sample"], cwd=project)
+    (project / ".projectfence.yaml").write_text("version: 1\nreplace:\n  .env: sample\n")
+    ui = FakeUi()
+    ended = start(project, environ, fake, ui)
+    assert fake.specs[0].read_only == (".env",)
+    workspace = records.sessions_folder(environ) / ended.session_id / "workspace"
+    assert (workspace / ".env").read_text() == "FAKE=dummy\n"
+    assert ended.changed_files == 2  # the fake agent's own two; the replacement is none
+    assert " · excluded 1 file · replaced 1 file · read-only 0 paths · " in ui.lines[1]
+    logged = events(environ, ended.session_id)
+    assert next(e for e in logged if e["event"] == "policy.loaded")["replaced"] == 1
+    assert "obviously-fake" not in json.dumps(logged) and "dummy" not in json.dumps(logged)
+
+
+def test_a_bad_stand_in_stops_the_session_before_anything_is_created(
+    project: Path, environ: dict[str, str], fake: FakeSandbox
+) -> None:
+    # Covers: FR-POL-005, FR-WS-012, TH-23 (part)
+    (project / ".projectfence.yaml").write_text("version: 1\nreplace:\n  b.key: .env\n")
+    with pytest.raises(ProjectFenceError, match="git does not track it") as caught:
+        start(project, environ, fake, FakeUi())
+    assert caught.value.category is Category.POLICY
+    assert fake.specs == [] and records.session_ids(environ) == []
+
+
 def test_names_on_the_terminal_are_escaped(
     project: Path, environ: dict[str, str], fake: FakeSandbox, tmp_path: Path
 ) -> None:

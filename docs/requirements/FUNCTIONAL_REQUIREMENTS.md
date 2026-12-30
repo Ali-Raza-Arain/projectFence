@@ -72,7 +72,8 @@ document says *what* must happen, not the syntax.
 | FR-WS-008 | MUST | When copying, the tool records a fingerprint (content hash) of every original file it copies. FR-APP-003 uses these fingerprints | D17 |
 | FR-WS-009 | MUST | Before copying, the tool warns if the original has uncommitted changes, and says that the copy includes them as they are | K13, US-11 |
 | FR-WS-010 | MUST | Before copying, the tool detects and reports submodules, symlinks that point outside the project, and Git LFS files. It also says how each one is handled; the handling is defined in the session spec | K13, US-11 |
-| FR-WS-011 | MUST NOT | Excluded files never appear in the workspace under any path, including through links | N2 |
+| FR-WS-011 | MUST NOT | Excluded files never appear in the workspace under any path, including through links. The one exception is a file that the policy names as a stand-in (FR-WS-012) | N2 |
+| FR-WS-012 | MUST | For each `replace` entry of the policy, the workspace holds the content of the stand-in at the excluded path, whether or not the original has a file there. It is read-only in the sandbox, part of the baseline, and never applied. The excluded file itself is never opened. A stand-in that is not a regular file tracked by git in the project, or that has a second hard link, stops the session | D68, D69 |
 
 ## 4. Sandbox (FR-SBX)
 

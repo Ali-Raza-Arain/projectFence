@@ -7,14 +7,17 @@ Only what ``inspect`` already found is used: nothing is opened here.
 
 from dataclasses import dataclass
 
-from projectfence.policy import Policy
+from projectfence.policy import Policy, PolicyError, Problem
 from projectfence.project.inspect import Kind, Origin, Project
+
+_NOT_FOLDERS = (Kind.FILE, Kind.SYMLINK, Kind.SPECIAL)
 
 
 @dataclass(frozen=True)
 class BadStandIn:
-    """A stand-in that cannot be used. ``message`` holds raw paths: escape it to print."""
+    """An entry that cannot be used. ``message`` holds raw paths: escape it to print."""
 
+    path: str  # the excluded path
     message: str
     fix: str
 
@@ -24,6 +27,13 @@ def bad_stand_ins(project: Project, policy: Policy) -> tuple[BadStandIn, ...]:
     items = {item.path: item for item in project.items}
     found = []
     for path, source in policy.replacements:
+        parents = path.split("/")[:-1]
+        folders = ["/".join(parents[:end]) for end in range(1, len(parents) + 1)]
+        blocked = [name for name in folders if name in items and items[name].kind in _NOT_FOLDERS]
+        if blocked:
+            message = f"{path} cannot be replaced: {blocked[0]} is not a folder in this project"
+            found.append(BadStandIn(path, message, "remove the entry"))
+            continue
         item = items.get(source)
         if item is not None and item.origin is Origin.SUBMODULE:
             reason = "it is inside a submodule"
@@ -37,8 +47,16 @@ def bad_stand_ins(project: Project, policy: Policy) -> tuple[BadStandIn, ...]:
             continue
         found.append(
             BadStandIn(
+                path,
                 f"{source} cannot stand in for {path}: {reason}",
                 "name a regular file without secrets that is added to git",
             )
         )
     return tuple(found)
+
+
+def require_stand_ins(project: Project, policy: Policy) -> None:
+    """Stop the session (exit 3) if an entry of ``replace`` cannot be used."""
+    bad = bad_stand_ins(project, policy)
+    if bad:
+        raise PolicyError([Problem(f"replace[{b.path}]", b.message, b.fix) for b in bad])

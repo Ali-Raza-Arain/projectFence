@@ -1,19 +1,27 @@
-"""T7.1: ``replace`` on the approval screen and in ``check``, with real git (D68)."""
+"""``replace`` with real git (D68, D69). T7.1: the approval screen and ``check``. T7.2: the copy,
+the baseline and the change set."""
 
 import io
 import os
-from collections.abc import Callable
+import stat
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 
 from projectfence.cli import approval as prompt
 from projectfence.cli import check_command
-from projectfence.policy import FILE_NAME, approval, load
+from projectfence.errors import Category, ProjectFenceError
+from projectfence.policy import FILE_NAME, PolicyError, approval, load
 from projectfence.project.inspect import inspect
+from projectfence.system import files as files_mod
 from projectfence.system.git import git
-from projectfence.workspace.replacements import bad_stand_ins
+from projectfence.system.tracker import TRACKER
+from projectfence.workspace import baseline_git, create_workspace, make_plan
+from projectfence.workspace import copy as copy_mod
+from projectfence.workspace.replacements import bad_stand_ins, require_stand_ins
 from support.repos import commit, new_repo
+from support.workspaces import Session
 
 RLO = chr(0x202E)
 POLICY = "version: 1\nreplace:\n  .env: .env.example\n"
@@ -190,3 +198,145 @@ def test_a_tracked_excluded_file_is_a_good_stand_in(repo: Path) -> None:
     # The default exclusions match .env.example too; naming it in ``replace`` is what allows it.
     assert load(repo).exclude[1] == ".env.*"
     assert bad_stand_ins(inspect(repo), load(repo)) == ()
+
+
+# --- T7.2: the workspace --------------------------------------------------------------------------
+
+REAL = b"fake-real-secret"
+
+
+@pytest.fixture(autouse=True)
+def clean_tracker() -> Iterator[None]:
+    yield
+    TRACKER.teardown()
+
+
+@pytest.fixture
+def session(repo: Path, environ: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> Session:
+    for name, value in environ.items():
+        monkeypatch.setenv(name, value)
+    return Session(repo, environ, load(repo))
+
+
+def _copy(repo: Path, environ: dict[str, str]) -> Path:
+    policy = load(repo)
+    return create_workspace(make_plan(inspect(repo), policy), environ, "abc123").path
+
+
+def test_the_sandbox_gets_the_stand_in_and_never_the_real_file(
+    session: Session, tmp_path: Path
+) -> None:
+    # Covers: FR-WS-012, FR-WS-011, FR-POL-003, TH-02
+    assert (session.ws / ".env").read_text() == "KEY=dummy\n"
+    assert not (session.ws / ".env.example").exists()  # still excluded under its own name
+    inside = [path for path in session.dir.rglob("*") if path.is_file()]
+    assert len(inside) > 10  # control: the baseline and the agent's repository are in here
+    assert not [path for path in inside if REAL in path.read_bytes()]
+    for git_dir in (session.dir / "baseline", session.ws / ".git"):
+        every = ["cat-file", "--batch-all-objects", "--batch"]
+        objects = git(every, cwd=session.dir, git_dir=git_dir).stdout
+        assert b"KEY=dummy" in objects and REAL not in objects
+
+
+def test_the_real_file_is_never_opened(
+    repo: Path, environ: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-WS-012, TH-02
+    opened: list[str] = []
+    real_open = files_mod.open_regular
+
+    def spy(root: Path, path: str) -> int:
+        opened.append(path)
+        return real_open(root, path)
+
+    monkeypatch.setattr(copy_mod, "open_regular", spy)
+    _copy(repo, environ)
+    assert ".env.example" in opened and ".env" not in opened
+
+
+def test_it_is_made_without_a_real_file_and_in_new_folders(
+    repo: Path, environ: dict[str, str]
+) -> None:
+    # Covers: FR-WS-012
+    (repo / ".env").unlink()
+    (repo / ".env.example").chmod(0o755)
+    text = 'version: 1\nreplace: {".env": ".env.example", "new/deep/x.key": ".env.example"}\n'
+    (repo / FILE_NAME).write_text(text)
+    workspace = _copy(repo, environ)
+    for name in (".env", "new/deep/x.key"):
+        assert (workspace / name).read_text() == "KEY=dummy\n"
+        assert stat.S_IMODE((workspace / name).stat().st_mode) == 0o755
+    assert not (repo / ".env").exists() and not (repo / "new").exists()
+
+
+def test_a_replacement_is_protected_and_is_not_a_change(session: Session) -> None:
+    # Covers: FR-SBX-007 (part), FR-WS-012, FR-APP-002, TH-07 (part)
+    plan = make_plan(inspect(session.root), load(session.root))
+    assert plan.read_only() == (".env",)
+    assert baseline_git(session.dir, ["show", "HEAD:.env"]).stdout == b"KEY=dummy\n"
+    (session.ws / "new.txt").write_text("work\n")
+    assert set(session.changes()) == {"new.txt"} and session.refusals() == {}
+    (session.ws / ".env").write_text("KEY=changed\n")  # past the read-only mount
+    assert set(session.refusals()) == {".env"}
+
+
+def test_a_replacement_has_no_fingerprint(repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-WS-012, FR-APP-003 (part)
+    plan = make_plan(inspect(repo), load(repo))
+    made = create_workspace(plan, environ, "abc123")
+    assert [fp.path for fp in made.fingerprints] == [".gitignore"]
+
+
+def test_a_hard_link_to_the_real_file_is_no_stand_in(repo: Path, environ: dict[str, str]) -> None:
+    # Covers: FR-WS-011, FR-WS-012, TH-02, TH-23
+    (repo / ".env.example").unlink()
+    os.link(repo / ".env", repo / ".env.example")
+    with pytest.raises(ProjectFenceError, match="hard link") as caught:
+        _copy(repo, environ)
+    assert caught.value.category is Category.POLICY
+    assert not (
+        Path(environ["XDG_DATA_HOME"]) / "projectfence/sessions/abc123/workspace/.env"
+    ).exists()
+
+
+def test_a_stand_in_swapped_for_a_link_after_the_check_stops_the_copy(
+    repo: Path, environ: dict[str, str]
+) -> None:
+    # Covers: FR-WS-012, TH-02
+    plan = make_plan(inspect(repo), load(repo))
+    (repo / ".env.example").unlink()
+    (repo / ".env.example").symlink_to(".env")
+    with pytest.raises(ProjectFenceError, match="changed while it was copied"):
+        create_workspace(plan, environ, "abc123")
+
+
+@pytest.mark.parametrize("kind", ["file", "symlink"])
+def test_a_parent_that_is_not_a_folder_is_refused(
+    repo: Path, environ: dict[str, str], kind: str
+) -> None:
+    # Covers: FR-POL-005, FR-WS-005 (part)
+    if kind == "file":
+        (repo / "conf").write_text("x\n")
+    else:
+        (repo / "other").mkdir()
+        (repo / "other/a").write_text("x\n")
+        (repo / "conf").symlink_to("other")
+    (repo / FILE_NAME).write_text("version: 1\nreplace:\n  conf/x.key: .env.example\n")
+    found = bad_stand_ins(inspect(repo), load(repo))
+    assert [bad.message for bad in found] == [
+        "conf/x.key cannot be replaced: conf is not a folder in this project"
+    ]
+    with pytest.raises(ProjectFenceError, match="is not a folder in the copy") as caught:
+        _copy(repo, environ)  # the copy holds on its own
+    assert caught.value.category is Category.POLICY
+
+
+def test_every_bad_entry_is_reported_with_exit_3(repo: Path) -> None:
+    # Covers: FR-POL-005
+    (repo / FILE_NAME).write_text("version: 1\nreplace:\n  .env: nowhere\n  b.key: .env\n")
+    with pytest.raises(PolicyError) as caught:
+        require_stand_ins(inspect(repo), load(repo))
+    assert caught.value.category is Category.POLICY
+    lines = [message for message, _ in caught.value.reports()]
+    assert len(lines) == 2
+    assert lines[0].startswith(f"{FILE_NAME}: replace[.env]: nowhere cannot stand in for .env")

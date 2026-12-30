@@ -87,7 +87,8 @@ Each step that creates something registers it for teardown (architecture § 11).
 4. Environment checks (FR-ENV-005). Load and validate the policy, or use the defaults
    (FR-POL-005). If the policy file is new or changed since its last approval, ask for approval
    (FR-POL-011).
-5. Inspect the project and print the warnings (§ 4).
+5. Inspect the project, check the stand-ins of `replace` (POLICY_SPEC § 5.1; exit 3) and print the
+   warnings (§ 4).
 6. Create the session folder (0700) and the record in state `creating`. Copy the files, record
    the fingerprints and the policy in use (§ 7), then create the trusted baseline and the agent's
    git repository (architecture § 4.3).
@@ -173,7 +174,7 @@ code.
 | `session.failed` | `exit_code`: the session ended before the agent started (T6.1, owner decision 2026-12-21) |
 | `session.recovered` | none. The session was cut short, and a later command removed what was left of it (T4.4; owner decision 2026-12-19). If the log cannot be written, the recovery goes on |
 | `warning` | `kind`, `path` |
-| `policy.loaded` | `source` (`file` or `defaults`), and counts: `excluded`, `read_only`, `included`, `allowed_domains` |
+| `policy.loaded` | `source` (`file` or `defaults`), and counts: `excluded`, `read_only`, `included`, `allowed_domains`, and `replaced` since 0.2.0 (owner decision 2026-12-31) |
 | `copy.done` | `files`, `bytes` |
 | `sandbox.started` | `runtime`, `claude_version`, `memory_mib`, `cpus` |
 | `net.allow` | `host`, `port`: logged when a tunnel is allowed, before it connects |

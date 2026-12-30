@@ -21,7 +21,7 @@ from projectfence.audit import AuditLog, log_path
 from projectfence.cli import apply_command, main
 from projectfence.cli.apply_command import apply, restore
 from projectfence.errors import Category, ExitCode, Interrupted, ProjectFenceError
-from projectfence.policy import FILE_NAME
+from projectfence.policy import FILE_NAME, load
 from projectfence.policy.approval import project_id
 from projectfence.sessions import lock, records, recovery
 from projectfence.sessions.records import Owner, State
@@ -174,6 +174,25 @@ def test_apply_gives_exactly_the_workspace(session: Session) -> None:
     assert not session.dir.exists()
     assert _events(session)[-1]["event"] == "apply.done"
     assert _events(session)[-1]["files"] == count
+
+
+def test_a_session_with_a_replacement_applies_and_leaves_the_real_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-WS-012, FR-APP-001, TH-05 (part)
+    root = sample_project(tmp_path)
+    (root / ".env").write_text("KEY=fake-real\n")
+    (root / FILE_NAME).write_text("version: 1\nreplace:\n  .env: a.txt\n  b/x.key: a.txt\n")
+    made = Session(root, os.environ, load(root))
+    made.record()
+    monkeypatch.chdir(root)
+    assert (made.ws / ".env").read_text() == "one\ntwo\n"
+    (made.ws / "a.txt").write_text("changed\n")
+    code, out, _ = _apply(made)
+    assert code == 0 and "applied 1 changed file " in out
+    assert (root / "a.txt").read_text() == "changed\n"
+    assert (root / ".env").read_text() == "KEY=fake-real\n"
+    assert not (root / "b").exists()
 
 
 def test_attributes_of_the_project_do_not_change_the_content(tmp_path: Path) -> None:

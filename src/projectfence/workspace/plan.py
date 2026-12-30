@@ -73,6 +73,11 @@ class Plan:
     decisions: tuple[Decision, ...]  # sorted by path
     nested: tuple[str, ...]  # separate repositories to name: not ignored, or asked for by include
 
+    def read_only(self) -> tuple[str, ...]:
+        """The paths to protect in the sandbox: read-only copies, and the stand-ins (D69)."""
+        copies = [d.item.path for d in self.decisions if d.action is Action.READ_ONLY]
+        return (*copies, *(path for path, _ in self.policy.replacements))
+
     def warnings(self) -> tuple[ProjectWarning, ...]:
         """The warnings of SESSION_SPEC § 4, in its order, for this plan."""
         out: list[ProjectWarning] = []

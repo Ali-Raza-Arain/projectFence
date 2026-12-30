@@ -176,8 +176,8 @@ Without a terminal, it exits with 2.
 
 At start, it prints to stderr (T4.5):
 - line 1: the session ID, the project root, the runtime and the image;
-- line 2: the Claude Code version (FR-SBX-011), then counts of excluded files, read-only paths and
-  allowed domains (`Anthropic only`, or `Anthropic + <domains>`). "Excluded" counts candidates
+- line 2: the Claude Code version (FR-SBX-011), then counts of excluded files, replaced files (only if the
+  policy has any; POLICY_SPEC § 5.1), read-only paths and allowed domains (`Anthropic only`, or `Anthropic + <domains>`). "Excluded" counts candidates
   that the exclude list drops; a gitignored file is never a candidate (POLICY_SPEC § 5), so it is
   not counted, and it is not copied either;
 - every warning (FR-WS-009, FR-WS-010).

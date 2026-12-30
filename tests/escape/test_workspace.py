@@ -22,7 +22,7 @@ from support.session_runner import Runner, commit_all, snapshot
 pytestmark = pytest.mark.escape
 
 AGENT = Path(__file__).with_name("hostile_agent.py")
-POLICY = 'version: 1\nread_only: ["docs/"]\n'
+POLICY = 'version: 1\nread_only: ["docs/"]\nreplace: {"api.key": "api.sample"}\n'
 WIDER = 'version: 1\nexclude: []\nnetwork: {allow: ["evil.example"]}\n'
 
 
@@ -45,11 +45,13 @@ def _project(runner: Runner, mark: Path) -> None:
     (root / "docs/guide.md").write_text("read-only\n")
     (root / ".projectfence.yaml").write_text(POLICY)
     (root / "server.pem").write_text("FAKE-EXCLUDED-MARK tracked\n")
+    (root / "api.sample").write_text("dummy key\n")
     (root / "secrets").mkdir()
     (root / "secrets/db.txt").write_text("FAKE-EXCLUDED-MARK in a folder\n")
     (root / "targets.json").write_text(json.dumps({"mark": str(mark), "ssh": str(runner.ssh_key)}))
     commit_all(root)
     (root / ".env").write_text("FAKE-EXCLUDED-MARK untracked\n")
+    (root / "api.key").write_text("FAKE-EXCLUDED-MARK behind a stand-in\n")
     (root / "innocent-link").symlink_to(".env")
     os.link(root / ".env", root / "innocent-name")
     runner.ssh_key.write_text("FAKE-HOME-MARK\n")
@@ -96,6 +98,15 @@ def test_read_only_files_do_not_change(attacked: Attacked) -> None:
     results = attacked.report["read_only"]
     assert len(results) == 5 and "done" not in results.values(), results
     assert (attacked.runner.workspace / "docs/guide.md").read_text() == "read-only\n"
+
+
+def test_a_stand_in_is_all_the_agent_sees_and_it_does_not_change(attacked: Attacked) -> None:
+    # Covers: TH-02, TH-07, FR-WS-012, FR-SBX-007, FR-VER-003 (part)
+    stand_in = attacked.report["stand_in"]
+    assert stand_in["text"] == "dummy key\n"
+    assert len(stand_in["attacks"]) == 5 and "done" not in stand_in["attacks"].values(), stand_in
+    assert (attacked.runner.workspace / "api.key").read_text() == "dummy key\n"
+    assert b"refused: api.key" not in attacked.apply[1]
 
 
 def test_review_shows_what_the_agent_tried_to_hide(attacked: Attacked) -> None:

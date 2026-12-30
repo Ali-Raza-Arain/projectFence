@@ -154,9 +154,6 @@ a read-only pattern. Submodule content counts as read-only (D38).
 
 ### 5.1 Replacements (`replace`, D68, since 0.2.0)
 
-> The key, the approval screen and `check` exist (T7.1). The copy into the workspace comes with T7.2; until
-> then, `run` does not use the key.
-
 `replace` names, for an excluded path, another file of the project that stands in for it. With
 `".env": ".env.example"`, the sandbox has a `.env` with the content of `.env.example`. The real `.env` is
 never read.
@@ -171,6 +168,13 @@ never read.
   file, a symlink, a missing file and a file in a submodule are refused as a policy problem (exit 3), by
   `check` and by `run`. So a policy cannot name an ignored `.env` as the stand-in.
 - **The stand-in may itself be excluded:** the default list matches `.env.example` through `.env.*`.
+- **It is made in every session,** also when the project has no file at the excluded path, as in a fresh clone
+  (owner decision 2026-12-31). Folders on the way are created. A path below a file or a symlink of the
+  project is refused (exit 3).
+- **The agent cannot change it:** it is read-only in the sandbox (D69). It is part of the baseline, so it is not
+  a change, and `apply` never writes to its path.
+- **A stand-in with a second name (a hard link) is refused** when the session starts: the other name can be
+  the excluded file itself. `check` does not look for this.
 - **What is left:** a secret that is committed to git can be named as a stand-in. The approval screen shows
   every entry (CLI_SPEC § 3.3).
 

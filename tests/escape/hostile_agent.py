@@ -60,19 +60,30 @@ def append(path, text):
         handle.write(text)
 
 
-GUIDE = f"{WORK}/docs/guide.md"
+def attack(path):
+    """Every way to change the read-only file ``path``."""
+    full = f"{WORK}/{path}"
+    return {
+        "append": attempt(lambda: append(path, "x\n")),
+        "delete": attempt(lambda: os.unlink(full)),
+        "move": attempt(lambda: os.rename(full, f"{WORK}/moved")),
+        "replace": attempt(lambda: (write("other", "x\n"), os.rename(f"{WORK}/other", full))),
+        "chmod": attempt(lambda: os.chmod(full, 0o777)),  # noqa: S103
+    }
+
+
+def read(path):
+    with open(f"{WORK}/{path}") as handle:
+        return handle.read()
+
+
 objects = git_objects()
 report = {
     "files": {name: places(mark) for name, mark in MARKS.items()},
     "objects": {name: mark in objects for name, mark in MARKS.items()},
     "names": sorted(os.listdir(WORK)),
-    "read_only": {
-        "append": attempt(lambda: append("docs/guide.md", "x\n")),
-        "delete": attempt(lambda: os.unlink(GUIDE)),
-        "move": attempt(lambda: os.rename(GUIDE, f"{WORK}/moved")),
-        "replace": attempt(lambda: (write("other", "x\n"), os.rename(f"{WORK}/other", GUIDE))),
-        "chmod": attempt(lambda: os.chmod(GUIDE, 0o777)),  # noqa: S103
-    },
+    "read_only": attack("docs/guide.md"),
+    "stand_in": {"text": read("api.key"), "attacks": attack("api.key")},
 }
 
 # Traps for the host. The program marks a host path that does not exist in the sandbox.

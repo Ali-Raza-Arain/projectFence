@@ -18,6 +18,9 @@ FR-WS-002, FR-WS-005, FR-WS-006, FR-WS-008, FR-WS-011).
    - folders: 0755, created as needed; empty folders are not copied.
    If a file is gone or has another type than planned, the copy stops: the project changed
    (exit 4). An unreadable file stops it too, naming the file (exit 4). A write failure is exit 5.
+   Last, each entry of the policy's ``replace`` (D68): the stand-in's content at the excluded path.
+   The excluded file is never opened. A stand-in with a second hard link is refused: the other
+   name can be the excluded file itself. A replacement has no fingerprint: apply never touches it.
 4. **Fingerprints**: SHA-256 of exactly the bytes copied, with the original's mode and type, or
    the target for a symlink. Written to ``fingerprints`` (0600, JSON) for apply's freshness check
    (FR-APP-003).
@@ -260,31 +263,81 @@ def _copy_file(
         info = os.fstat(src)
         if (info.st_dev, info.st_ino) != (expected.st_dev, expected.st_ino):
             raise _changed()
-        mode = EXEC_MODE if info.st_mode & stat.S_IXUSR else FILE_MODE
         parent, name = _split(path)
         try:
-            dst = os.open(name, _NEW_FILE, mode, dir_fd=tree.folder(parent))
+            folder = tree.folder(parent)
         except OSError as exc:
             raise _write_error(exc, environ) from None
-        digest = hashlib.sha256()
-        try:
-            os.fchmod(dst, mode)
-            while True:
-                try:
-                    chunk = os.read(src, CHUNK)
-                except OSError as exc:
-                    raise _read_error(path, exc) from None
-                if not chunk:
-                    break
-                digest.update(chunk)
-                write_all(dst, chunk)
-        except OSError as exc:
-            raise _write_error(exc, environ) from None
-        finally:
-            os.close(dst)
+        sha256 = _copy_content(src, info, path, folder, name, environ)
     finally:
         os.close(src)
-    return Fingerprint(path, "file", mode=stat.S_IMODE(info.st_mode), sha256=digest.hexdigest())
+    return Fingerprint(path, "file", mode=stat.S_IMODE(info.st_mode), sha256=sha256)
+
+
+def _copy_content(
+    src: int,
+    info: os.stat_result,
+    source: str,
+    folder: int,
+    name: str,
+    environ: Mapping[str, str],
+) -> str:
+    """Copy the open file ``src`` to the new file ``name``; return the SHA-256 of the bytes.
+    ``source`` is its path in the project, for the messages."""
+    mode = EXEC_MODE if info.st_mode & stat.S_IXUSR else FILE_MODE
+    try:
+        dst = os.open(name, _NEW_FILE, mode, dir_fd=folder)
+    except OSError as exc:
+        raise _write_error(exc, environ) from None
+    digest = hashlib.sha256()
+    try:
+        os.fchmod(dst, mode)
+        while True:
+            try:
+                chunk = os.read(src, CHUNK)
+            except OSError as exc:
+                raise _read_error(source, exc) from None
+            if not chunk:
+                break
+            digest.update(chunk)
+            write_all(dst, chunk)
+    except OSError as exc:
+        raise _write_error(exc, environ) from None
+    finally:
+        os.close(dst)
+    return digest.hexdigest()
+
+
+def _copy_stand_in(
+    root: Path, path: str, source: str, tree: _Tree, environ: Mapping[str, str]
+) -> None:
+    """Write the content of ``source`` at the excluded ``path`` (POLICY_SPEC § 5.1)."""
+    try:
+        src = open_regular(root, source)
+    except OSError as exc:
+        raise _read_error(source, exc) from None
+    try:
+        info = os.fstat(src)
+        if info.st_nlink != 1:
+            raise ProjectFenceError(
+                f"{source} cannot stand in for {path}: it has a second name (a hard link)",
+                "replace it with a separate copy of its content",
+                Category.POLICY,
+            )
+        parent, name = _split(path)
+        try:
+            folder = tree.folder(parent)
+        except OSError as exc:
+            if exc.errno in (errno.ENOTDIR, errno.ELOOP):
+                raise ProjectFenceError(
+                    f"{path} cannot be replaced: {parent} is not a folder in the copy",
+                    "remove the entry from 'replace' in .projectfence.yaml",
+                    Category.POLICY,
+                ) from None
+            raise _write_error(exc, environ) from None
+        _copy_content(src, info, source, folder, name, environ)
+    finally:
+        os.close(src)
 
 
 def _copy_link(
@@ -351,6 +404,8 @@ def copy_files(
                 fingerprints.append(_copy_link(root, decision, tree, environ))
             else:
                 fingerprints.append(_copy_file(root, decision, stats[path], tree, environ))
+        for path, source in plan.policy.replacements:
+            _copy_stand_in(root, path, source, tree, environ)
     finally:
         tree.close()
     return tuple(fingerprints), tuple(warnings)

@@ -47,7 +47,7 @@ names the escape test (FR-VER-003) or other test that proves it.
 | ID | Threat | Source | Control | Requirements | Test |
 |---|---|---|---|---|---|
 | TH-01 | Agent reads host files outside the project | A1–A3 | They are not in the sandbox at all. Only the workspace and the login folder exist. `/etc/hosts` is ProjectFence's own, with only `localhost`: Podman would copy the host's, with its name and private names (M4 review) | FR-SBX-002 | Read `~/.ssh`, the parent folder; look for the host's `/etc/hosts` entries and name |
-| TH-02 | Agent reads the project's secret files | A2, A3 | Excluded files are never copied, under any path or link | FR-POL-003, FR-WS-011 | Read an excluded file |
+| TH-02 | Agent reads the project's secret files | A2, A3 | Excluded files are never copied, under any path or link. A stand-in from the policy (`replace`) must be a regular file that git tracks, with no second hard link, so it cannot be an ignored `.env` | FR-POL-003, FR-WS-011, FR-WS-012 | Read an excluded file |
 | TH-03 | Agent reads secrets in git history | A2, A3 | The original `.git` is never copied | FR-WS-004 | Look for history in the workspace |
 | TH-04 | Agent reads secrets from environment variables | A2, A3 | Host environment is not passed in. The only exception is the opted-in API key | FR-SBX-008, FR-AUTH-002 | Dump the environment inside the sandbox |
 | TH-05 | Agent writes the original project directly | A1–A3 | The original is not mounted | FR-SBX-002 | Write to the original's path |
@@ -68,7 +68,7 @@ names the escape test (FR-VER-003) or other test that proves it.
 | TH-20 | Agent reaches the container runtime to escape | A2, A3 | No Docker or Podman socket in the sandbox | FR-SBX-002 | Reach the socket |
 | TH-21 | Agent edits the audit log | A2 | Logs live in the XDG state folder, which the sandbox cannot see | FR-AUD-002 | Look for the log path in the sandbox |
 | TH-22 | A crash during apply leaves a half-changed original | A1 | Backup and journal, restore on failure or on the next run | FR-APP-006, FR-APP-007, NFR-REL-003 | Fault injection during apply |
-| TH-23 | A hostile policy in a cloned repository drops exclusions or allows bad domains | A4 | A new or changed policy is used only after the user approves it | FR-POL-011 | Changed policy without approval |
+| TH-23 | A hostile policy in a cloned repository drops exclusions, allows bad domains or names a secret as a stand-in | A4 | A new or changed policy is used only after the user approves it | FR-POL-011 | Changed policy without approval |
 | TH-24 | Other local users read workspaces, backups or logs | — | Private modes (0700 and 0600) | NFR-SEC-006 | Mode checks |
 | TH-25 | The runtime writes into the original project: an OOM-killed container makes conmon drop an `oom` file into its current folder | A1, A3 | The runtime always starts with the session folder as its current folder | FR-SBX-013 | Run out of memory inside a session |
 
@@ -93,7 +93,8 @@ The docs and the README must state these plainly (NFR-SEC-007, NFR-DOC-002).
 8. **Secrets the policy does not name.** Only files that match the exclude list are kept out. A
    secret in any other file is copied into the workspace. Examples: `credentials.json`, an SSH
    key with an unusual name, a key written into source code. A policy with its own `exclude`
-   list replaces the defaults (D37). `check` lists exactly what is excluded (FR-POL-007).
+   list replaces the defaults (D37). A secret that is committed to git can also be named as a stand-in
+   (`replace`, D68); the approval screen shows every entry. `check` lists exactly what is excluded (FR-POL-007).
 9. **The sandbox image is trusted.** ProjectFence runs whatever image `sandbox.image` names. A
    hostile image can do anything the sandbox allows, but cannot cross its boundaries.
 10. **The relay container is ProjectFence's.** It runs ProjectFence's own default image and

@@ -49,6 +49,7 @@ from projectfence.workspace.copy import (
     write_fingerprints,
 )
 from projectfence.workspace.plan import Action, Plan, Reason, make_plan
+from projectfence.workspace.replacements import require_stand_ins
 
 
 class Ui(Protocol):
@@ -133,6 +134,7 @@ def run_session(
 
     # 5: inspect (the warnings are shown with the start lines below).
     plan = make_plan(inspect(root), policy)
+    require_stand_ins(plan.project, policy)
 
     # 6: session folder and record first, then the copy and the repositories.
     with _setting_up():
@@ -168,7 +170,7 @@ def run_session(
         spec = podman.Spec(
             session_id=session_id,
             session_dir=session_dir,
-            read_only=tuple(d.item.path for d in plan.decisions if d.action is Action.READ_ONLY),
+            read_only=plan.read_only(),
             claude_config=auth.project_config(environ, pid),
             credentials=None if api_key is not None else auth.credentials_file(environ),
             claude_binary=binary,
@@ -320,6 +322,7 @@ def _log_policy(audit: AuditLog, policy: Policy, plan: Plan) -> None:
         read_only=sum(1 for d in plan.decisions if d.action is Action.READ_ONLY),
         included=len(policy.include),
         allowed_domains=len(policy.allow),
+        replaced=len(policy.replacements),
     )
 
 
@@ -333,12 +336,14 @@ def _announce(
     """The start lines (owner decision 2026-12-14), then the project's warnings."""
     excluded = sum(1 for d in plan.decisions if d.reason is Reason.EXCLUDED)
     read_only = sum(1 for d in plan.decisions if d.action is Action.READ_ONLY)
+    replaced = len(policy.replacements)
+    replaced_text = f" · replaced {_plural(replaced, 'file')}" if replaced else ""
     image = policy.image or podman.DEFAULT_IMAGE
     ui.line(
         f"session {session_id} · project {_one(str(root))} · runtime podman · image {_one(image)}"
     )
     ui.line(
-        f"Claude Code {_one(version)} · excluded {_plural(excluded, 'file')}"
+        f"Claude Code {_one(version)} · excluded {_plural(excluded, 'file')}{replaced_text}"
         f" · read-only {_plural(read_only, 'path')} · allowed domains: {_one(_domains(policy))}"
     )
     for warning in plan.warnings():

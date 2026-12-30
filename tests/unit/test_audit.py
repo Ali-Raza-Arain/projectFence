@@ -29,6 +29,7 @@ SAMPLES: dict[str, dict[str, Any]] = {
         "read_only": 0,
         "included": 0,
         "allowed_domains": 1,
+        "replaced": 1,
     },
     "copy.done": {"files": 120, "bytes": 48213},
     "sandbox.started": {
