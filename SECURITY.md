@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-There is no release yet. Once 0.1.0 ships, only the latest release gets security fixes.
+Only the latest release gets security fixes.
 
 ## Reporting a vulnerability
 

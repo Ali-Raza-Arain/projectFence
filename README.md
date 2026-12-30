@@ -3,10 +3,10 @@
 Run Claude Code on a protected copy of your project. You review every change before it reaches the
 real one.
 
-> **Status: not released yet.** Every command works today from a clone of this repository. The first
-> release is 0.1.0; what it still needs is in the [roadmap](docs/ROADMAP.md).
+> **Status:** 0.1.0 is the first release, and an early one (alpha). What comes next is in the
+> [roadmap](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/ROADMAP.md).
 
-![Without ProjectFence, the agent works on your files directly. With it, the agent works on a copy](docs/visual/img/01-without-and-with.svg)
+![Without ProjectFence, the agent works on your files directly. With it, the agent works on a copy](https://raw.githubusercontent.com/Ali-Raza-Arain/projectFence/main/docs/visual/img/01-without-and-with.svg)
 
 ProjectFence is a local command-line tool for Linux. It makes two promises:
 
@@ -30,14 +30,20 @@ The agent can reach only Anthropic's API and login servers, and the domains you 
 
 ## Install
 
-There is no package yet. From a clone:
+```bash
+sudo apt install pipx && pipx ensurepath   # once; open a new terminal afterwards
+pipx install projectfence
+projectfence update   # copies your Claude Code and builds the sandbox image (downloads packages)
+```
+
+From a clone, for contributors:
 
 ```bash
 git clone https://github.com/Ali-Raza-Arain/projectFence.git
 cd projectFence
 make install
 ln -s "$PWD/.venv/bin/projectfence" ~/.local/bin/projectfence   # needs ~/.local/bin on your PATH
-projectfence update   # copies your Claude Code and builds the sandbox image (downloads packages)
+projectfence update
 ```
 
 ## A first session
@@ -62,7 +68,7 @@ projectfence discard   # or delete the session and its changes
 
 `apply` never commits. Look at `git diff`, then commit yourself.
 
-The [user guide](docs/USER_GUIDE.md) explains the policy file, every command, and what to do when
+The [user guide](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md) explains the policy file, every command, and what to do when
 something goes wrong.
 
 ## What is not protected
@@ -96,15 +102,15 @@ Limits you will notice:
 - **There is no git history in the sandbox.** The agent starts from one fresh commit.
 - **Untested platforms:** anything but Ubuntu 24.04 on x86_64.
 
-The details are in the [security model](docs/security/SECURITY_MODEL.md). You can test the boundaries
-on your own machine with [`make escape`](docs/USER_GUIDE.md#test-the-boundaries-yourself).
+The details are in the [security model](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/security/SECURITY_MODEL.md). You can test the boundaries
+on your own machine with [`make escape`](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md#test-the-boundaries-yourself).
 
 ## More
 
-- [User guide](docs/USER_GUIDE.md) and [all documentation](docs/README.md)
-- [How to contribute](CONTRIBUTING.md)
-- [How to report a vulnerability](SECURITY.md)
+- [User guide](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md) and [all documentation](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/README.md)
+- [How to contribute](https://github.com/Ali-Raza-Arain/projectFence/blob/main/CONTRIBUTING.md)
+- [How to report a vulnerability](https://github.com/Ali-Raza-Arain/projectFence/blob/main/SECURITY.md)
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](https://github.com/Ali-Raza-Arain/projectFence/blob/main/LICENSE).

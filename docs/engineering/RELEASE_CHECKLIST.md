@@ -38,8 +38,8 @@ Only the owner tags, publishes, or makes the repository public (the steps marked
       `projectfence check` and one real session work.
 
 **Name** (D24)
-- [ ] 👤 The trademark check for "ProjectFence" is done. PyPI and GitHub were checked again (first
-      checked 2026-11-07, D53).
+- [ ] For the first release: PyPI and GitHub were checked again for the name (first checked
+      2026-11-07, D53). A search of the trademark registers is not part of the release (D66).
 
 ## 2. Release (👤 owner only)
 

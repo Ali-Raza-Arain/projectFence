@@ -1,6 +1,6 @@
 """ProjectFence: run Claude Code on a protected copy of a project.
 
-In development. Only ``projectfence --version`` exists so far; see docs/ for the plan.
+The program is the ``projectfence`` command (``projectfence.cli``). There is no public Python API.
 """
 
 from importlib.metadata import PackageNotFoundError, version

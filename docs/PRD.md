@@ -241,7 +241,7 @@ The repository goes public with the first release only when:
 - SC-1 and SC-2 are met;
 - the README and docs describe only what exists;
 - the security model, including what is not protected, is published;
-- the trademark check for the name is done (D24, D53);
+- the name is free on PyPI and has no conflicting project on GitHub (D24, D53, D66);
 - the release checklist has passed on a clean Ubuntu 24.04 machine.
 
 ## 15. Open questions
@@ -254,6 +254,7 @@ No open questions remain.
 Closed:
 - OQ6 → D51: a provisional start-time target, confirmed by the spike.
 - OQ7 → D52: Claude Code's own sandbox is turned off inside ours.
-- OQ8 → D53: the name stays ProjectFence; a trademark check before going public.
+- OQ8 → D53: the name stays ProjectFence; a trademark check before going public
+  (dropped 2026-12-30, D66).
 - OQ9 → ADR-0002: a Python package installed with pipx.
 - OQ10 → D25: the workspace is removed after a successful apply.

@@ -16,6 +16,11 @@ REPO = Path(__file__).resolve().parents[2]
 README = (REPO / "README.md").read_text()
 GUIDE = (REPO / "docs/USER_GUIDE.md").read_text()
 MODEL = (REPO / "docs/security/SECURITY_MODEL.md").read_text()
+# The README is also the PyPI page, where a relative link leads nowhere.
+GITHUB = re.compile(
+    r"https://(?:github\.com/Ali-Raza-Arain/projectFence/blob"
+    r"|raw\.githubusercontent\.com/Ali-Raza-Arain/projectFence)/main/"
+)
 DOCS = [REPO / "README.md", REPO / "docs/USER_GUIDE.md"]
 
 
@@ -102,7 +107,11 @@ def test_every_link_leads_somewhere(path: Path) -> None:
     links = re.findall(r"\]\(([^)]+)\)", path.read_text())
     assert len(links) > 5
     for link in links:
-        name, _, anchor = link.partition("#")
+        if path.name == "README.md":
+            assert GITHUB.match(link) or link.startswith("#"), (
+                f"relative, so broken on PyPI: {link}"
+            )
+        name, _, anchor = GITHUB.sub("", link).partition("#")
         target = (path.parent / name).resolve() if name else path
         assert target.exists(), link
         if anchor:
