@@ -25,6 +25,8 @@ ProjectFence is a local command-line tool for Linux. It makes two promises:
 The agent can reach only Anthropic's API and login servers, and the domains you list. What this does
 **not** cover is [below](#what-is-not-protected). Please read it before you rely on ProjectFence.
 
+Before the 0.1.0 release, its escape suite blocked [all 25 threats](#tested-against-escapes) on a clean machine.
+
 ## What a review looks like
 
 Say you asked for a fix in `src/cart.py`, and the agent also added a line to the CI workflow. `review` points at it:
@@ -53,14 +55,6 @@ Apply 3 changed files to /home/you/code/shop? [y/N]
 
 The change set is made up for this example. The output is what the commands really print for it, with the
 project's path shortened.
-
-## Tested against escapes
-
-ProjectFence comes with a suite that attacks its own sandbox: it tries to read your home folder and excluded
-files, reach other servers, write to the original project, hide changes from review, and more. Before the 0.1.0
-release it ran on a clean Ubuntu 24.04 VM, and **all 25 threats** in the security model were blocked
-([the full output](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/releases/0.1.0/escape.txt)). That shows these attacks fail, not that no other can
-work. You can [run it yourself](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md#test-the-boundaries-yourself) with `make escape`.
 
 ## Requirements
 
@@ -113,6 +107,14 @@ projectfence discard   # or delete the session and its changes
 The [user guide](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md) explains the policy file, every command, and what to do when
 something goes wrong.
 
+## Tested against escapes
+
+ProjectFence comes with a suite that attacks its own sandbox: it tries to read your home folder and excluded
+files, reach other servers, write to the original project, hide changes from review, and more. Before the 0.1.0
+release it ran on a clean Ubuntu 24.04 VM, and **all 25 threats** in the security model were blocked
+([the full output](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/releases/0.1.0/escape.txt)). That shows these attacks fail, not that no other can
+work. You can [run it yourself](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md#test-the-boundaries-yourself) with `make escape`.
+
 ## Why not something simpler?
 
 You may not need ProjectFence. What the usual alternatives do, checked on 2026-12-31:
@@ -136,29 +138,21 @@ ProjectFence lowers the risk of running an agent. It does not remove it.
 
 The ones to know first:
 
-- **Shared kernel.** The sandbox is a container on your kernel. A kernel exploit can escape from it.
-- **Code sent to the Anthropic API.** The agent sends project content to the model. That is how it
-  works.
-- **The agent can read its own login.** If Claude Code is compromised inside the sandbox, the login
-  could be sent out through an allowed domain.
-- **Approved hostile code.** If you approve a harmful change, it is applied. Review highlights files
-  that can run code later, but you are the control.
+- **Shared kernel.** The sandbox is a container on your kernel, so a kernel exploit can escape from it.
+- **Code sent to the Anthropic API.** The agent sends project content to the model. That is how it works.
+- **The agent can read its own login.** A compromised Claude Code could send it out through an allowed domain.
+- **Approved hostile code.** A harmful change you approve is applied. Review highlights risky files; you decide.
 - **Allowed domains are exfiltration paths.** Any domain you allow can receive your code.
-- **Secrets the policy does not name.** A password in `config.py` or a file called `credentials.json`
-  is copied like any other file. `projectfence check` lists exactly what is kept out.
+- **Secrets the policy does not name.** They are copied like any other file. `projectfence check` lists what stays out.
 
 Also true:
 
-- **Read-only paths are protected at file level.** The agent may be able to add a new file that matches
-  a read-only pattern in its copy. `apply` refuses it.
+- **Read-only paths are protected at file level.** The agent may add a new matching file in its copy; `apply` refuses it.
 - **The original repository is trusted.** Its own git settings and hooks are yours, and are not checked.
 - **The sandbox image is trusted.** If you set your own image, everything in it can act as the agent.
-- **The relay container is ProjectFence's.** A small second container connects the agent to the network
-  filter. It always runs ProjectFence's own image, and the agent shares its network interface.
-- **A project's Claude Code config carries over.** Settings, hooks and memory the agent writes are used
-  in later sessions of the same project, inside the sandbox. Discarding a session does not undo them.
-- **A very small gap at apply time.** An edit you save in the instant between the last check of a file
-  and its replacement is lost.
+- **The relay container is ProjectFence's.** It links the agent to the network filter and shares its network interface.
+- **A project's Claude Code config carries over.** Later sessions reuse it in the sandbox, even after a discard.
+- **A very small gap at apply time.** An edit saved in the instant before its file is replaced is lost.
 
 Limits you will notice:
 

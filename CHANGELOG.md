@@ -9,11 +9,12 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - Issue forms and a code of conduct. The package has keywords on PyPI.
 - The policy key `replace` names the file that stands in for an excluded one, such as `.env.example` for
-  `.env`. The approval screen and `check` show it. `run` does not use it yet (T7.2).
+  `.env`. The agent finds that content at the excluded path, read-only; the real file never enters the
+  sandbox. The approval screen and `check` show every entry.
 
 ### Changed
 - The README shows a real review, the result of the escape suite, and how ProjectFence differs from Claude Code's
-  built-in sandbox, a dev container and a git worktree.
+  built-in sandbox, a dev container and a git worktree. Each limit is one line; the security model has the details.
 
 ## [0.1.0] - 2026-12-30
 
