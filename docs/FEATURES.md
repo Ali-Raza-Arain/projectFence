@@ -14,7 +14,8 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 · Source: [PRD](PR
 **Status:** `Planned` · `Partial` · `Implemented` · `Won't`. Update the status in the same change
 that lands the feature.
 
-**Milestone:** see [ROADMAP.md](ROADMAP.md). Should features target 0.2.0 (D45).
+**Milestone:** see [ROADMAP.md](ROADMAP.md). Should features target 0.2.0 (D45), except F-16:
+it gets a spike in 0.2.0, and is built in 0.3.0 if that works (D67).
 
 Two KEEP items are not features: the runtime spike (K6) and the build order (K17). They are
 tracked in the roadmap and the task list.

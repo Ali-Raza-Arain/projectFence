@@ -18,7 +18,8 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 · Source: [ROADMAP
 ProjectFence itself never needs root (N3). Installing system packages for a spike does: that is a
 👤 step.
 
-M0 to M6 are detailed (M3 and M4 since T0.8, M5 since 2026-12-19, M6 since 2026-12-21).
+M0 to M6 are detailed (M3 and M4 since T0.8, M5 since 2026-12-19, M6 since 2026-12-21,
+M7 since 2026-12-31).
 
 ---
 
@@ -728,4 +729,94 @@ Owner decisions for this milestone: 2026-12-21. Each task puts its part into the
 - **Files:** `docs/engineering/RELEASE_CHECKLIST.md`, `CHANGELOG.md`, `pyproject.toml`
 - **Do:** work through the release checklist, including `make escape` on a clean Ubuntu 24.04 x86_64
   machine. The owner tags, publishes and makes the repository public.
+- **Acceptance:** every item of the checklist is ticked, with evidence.
+
+## M7 — Release 0.2.0
+
+Owner decisions for this milestone: 2026-12-31 (D67 – D71). Each task puts its part into the specs, with new
+requirement IDs, in the same change as its tests.
+
+### [ ] T7.1 `replace` in the policy
+- **Depends:** T6.6 · **Covers:** F-15 (part), FR-POL-004, FR-POL-005, FR-POL-011
+- **Files:** `src/projectfence/policy/`, `src/projectfence/cli/`, `pyproject.toml`, POLICY_SPEC, CLI_SPEC, tests
+- **Do:**
+  - Raise the version to `0.2.0.dev0`.
+  - A new key `replace`: a mapping from an excluded path to the file that stands in for it, for example
+    `".env": ".env.example"`. Both are plain paths relative to the project root, not patterns.
+  - The approval screen names every replacement. `check` shows them, and what is wrong with them.
+- **Acceptance:**
+  - a path that is not excluded, a pattern, an absolute path, `..` and the policy file are each refused
+    with their location in the file;
+  - a changed `replace` needs a new approval, and the screen names both paths, escaped;
+  - a policy without `replace` behaves as in 0.1.0.
+
+### [ ] T7.2 🧪 Replacements in the workspace
+- **Depends:** T7.1 · **Covers:** F-15, FR-POL-003, FR-WS-011, FR-SBX-007, FR-APP-002, TH-02, TH-07, TH-23
+- **Files:** `src/projectfence/workspace/`, `src/projectfence/sessions/`, SECURITY_MODEL, SESSION_SPEC, tests
+- **Do:**
+  - Copy the stand-in to the excluded path, read-only in the sandbox. The excluded file itself is never opened.
+  - The stand-in must be a regular file that git tracks in the project itself: not ignored, not
+    untracked, not a symlink, not in a submodule. Anything else stops the session before it starts.
+  - The baseline holds the replacement, so it is never a change.
+  - SECURITY_MODEL names what is left: a secret that is committed to git can be named as a stand-in,
+    and then only the approval screen stops it.
+- **Acceptance:**
+  - a test that needs `.env` runs in the sandbox with the values of `.env.example`;
+  - the real file's content is nowhere in the workspace, the baseline or the log;
+  - `replace` cannot bring in an untracked or ignored file, also not through a symlink;
+  - the agent cannot change, delete or rename the replacement, and `apply` never writes to its path;
+  - a session with a replacement and other changes applies as usual.
+
+### [ ] T7.3 🧪 End the session on a blocked attempt
+- **Depends:** T6.6 · **Covers:** F-18, FR-NET-005, FR-NET-006, FR-SES-003, FR-SES-005, TH-09
+- **Files:** `src/projectfence/policy/`, `src/projectfence/gateway/`, `src/projectfence/sessions/`, POLICY_SPEC,
+  CLI_SPEC, SESSION_SPEC, FR-NET-006, tests
+- **Do:**
+  - A policy option under `network`, off by default. When it is on, the first blocked attempt ends the session.
+  - Two hosts that Claude Code itself tries do not end it: `mcp-proxy.anthropic.com` and
+    `downloads.claude.ai`, by exact name. They are still blocked, logged and counted.
+  - The sandbox is removed as at any other end, and the workspace is kept. `run` names the blocked host
+    and exits with 7. The audit log says why the session ended.
+- **Acceptance:**
+  - with the option, every kind of block (host, IP address, port, private address) ends the session with exit 7;
+  - names that only look like the two exceptions, such as a subdomain, end it too;
+  - without the option, a blocked attempt does not end the session, as in 0.1.0;
+  - an attempt during start or teardown leaves nothing running and no wrong state;
+  - a normal Claude Code session with the option on is not ended by Claude Code's own traffic.
+
+### [ ] T7.4 `status`
+- **Depends:** T7.3 · **Covers:** F-17, NFR-SEC-008
+- **Files:** `src/projectfence/cli/`, `src/projectfence/sessions/`, CLI_SPEC, ARCHITECTURE, tests
+- **Do:**
+  - `projectfence status`, for a second terminal: the running session of this project, the names and number
+    of added, changed and deleted files, and the blocked hosts with their counts. It refreshes itself.
+  - It only reads: no lock that stops `run`, no git in the workspace, no file contents on the screen.
+  - It says that the list is a snapshot, and that `review` shows the exact changes after the session.
+- **Acceptance:**
+  - hostile file and host names are escaped, links are not followed, and special files do not block it;
+  - files that change or disappear while it reads do not make it fail;
+  - it changes neither the session, the workspace nor the project, and Ctrl+C ends only `status`;
+  - with no running session it says so;
+  - one refresh is measured on 50,000 files.
+
+### [ ] T7.5 🧪 Spike: credential proxy
+- **Depends:** T6.6 · **Covers:** F-16 (spike only)
+- **Do:** find out, with throwaway code that is not shipped, whether Claude Code can work while its key or login
+  stays outside the sandbox:
+  - with an API key, and with a subscription login, including the token refresh;
+  - what the agent could still do through the proxy, and what the proxy would see.
+- **Acceptance:** a proposed ADR with the evidence, and an owner decision: build F-16 in 0.3.0, change
+  it, or drop it.
+
+### [ ] T7.6 🧪 User docs and escape suite for 0.2.0
+- **Depends:** T7.1 – T7.5 · **Covers:** NFR-DOC-001, NFR-DOC-002, NFR-SEC-007
+- **Files:** `README.md`, `docs/USER_GUIDE.md`, `tests/escape/`, `docs/visual/`, tests
+- **Do:** describe `replace`, the network option and `status`. Change the limit "tests that need excluded files
+  cannot run" to what is true now. Add the attacks of T7.2 and T7.3 to `make escape`.
+- **Acceptance:** the docs tests pass, every command shown was run as written, and `make escape` passes.
+
+### [ ] T7.7 👤 Release 0.2.0
+- **Depends:** T7.1 – T7.6, and the M7 milestone review · **Covers:** NFR-COMP-001, NFR-COMP-002
+- **Files:** `docs/engineering/RELEASE_CHECKLIST.md`, `CHANGELOG.md`, `pyproject.toml`
+- **Do:** work through the release checklist, including `make escape` on a clean Ubuntu 24.04 x86_64 machine.
 - **Acceptance:** every item of the checklist is ticked, with evidence.
