@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-31
+## [0.1.0] - 2026-12-30
 
 The first release. Tested with Claude Code 2.1.357 on Ubuntu 24.04 (x86_64): `make escape` passed
 all 25 threats on a clean machine ([the output](docs/releases/0.1.0/escape.txt)).
