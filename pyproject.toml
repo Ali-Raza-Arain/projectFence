@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "projectfence"
-version = "0.1.0.dev0"
-description = "Run Claude Code on a protected copy of your project (in development; not usable yet)."
+version = "0.1.0"
+description = "Run Claude Code on a protected copy of your project."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 classifiers = [
-    "Development Status :: 1 - Planning",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
