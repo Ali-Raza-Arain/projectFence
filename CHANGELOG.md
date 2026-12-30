@@ -10,6 +10,8 @@ The first release. Tested with Claude Code 2.1.357 on Ubuntu 24.04 (x86_64): `ma
 all 25 threats on a clean machine ([the output](docs/releases/0.1.0/escape.txt)).
 
 ### Added
+- A release workflow: a version tag is tested, built with tools pinned by hash, and published to PyPI
+  with Trusted Publishing after a manual approval. Started by hand, it is a dry run.
 - `make trace` now fails, locally and in CI, on a MUST requirement or threat without a full test and on
   a mistyped ID (T6.4). The two requirements that only a release can prove are listed as exceptions.
 - A new README and `docs/USER_GUIDE.md` (T6.3). Tests compare them with the real commands, options, exit

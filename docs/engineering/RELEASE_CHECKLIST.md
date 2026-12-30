@@ -43,8 +43,14 @@ Only the owner tags, publishes, or makes the repository public (the steps marked
 
 ## 2. Release (👤 owner only)
 
-- [ ] 👤 Tag the release.
-- [ ] 👤 Publish the package.
+- [ ] 👤 The dry run is green on the commit to release: start the `release` workflow
+      (`.github/workflows/release.yml`) by hand. It runs everything below except the upload.
+- [ ] 👤 Tag the release: `v<version>`, the same version as in `pyproject.toml`. The workflow runs
+      the checks of CI, builds the sdist and the wheel with tools pinned by hash
+      (`.github/release-tools.txt`), lists what is in them, installs the wheel and starts it.
+- [ ] 👤 Publish the package: read the file list in the `verify` job, then approve the `pypi`
+      deployment. The upload uses Trusted Publishing, so no PyPI token is stored. A published
+      version can never be replaced, only followed by a new one.
 - [ ] 👤 For the first public release: make the repository public (D15).
 
 ## 3. After the release

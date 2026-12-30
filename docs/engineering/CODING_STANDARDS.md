@@ -85,11 +85,15 @@ ADR. A new development dependency needs a row in this table, with its reason, in
 | ruff | Dev | Format and lint (D42) | black + flake8: two tools |
 | mypy | Dev | Strict types (D42) | pyright: needs Node |
 | types-PyYAML | Dev | Types for PyYAML under `mypy --strict` | — |
+| build, twine | Release | Build the package and check its metadata, only in the release workflow | — |
 
 Version rules:
 - Runtime dependencies use a minimum version and no upper pin, unless a known break exists.
 - Development tools are pinned in a constraints file, so `make check` gives the same results
   everywhere.
+- Release tools (build, twine, hatchling and what they need) are pinned by version and hash in
+  `.github/release-tools.txt`: they write what users install.
+- GitHub actions are pinned to a full commit SHA, with the version in a comment.
 
 ## 7. Commits and changes
 
