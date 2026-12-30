@@ -723,7 +723,7 @@ Owner decisions for this milestone: 2026-12-21. Each task puts its part into the
 - **Acceptance:** two weeks are logged with no damage. Every problem is fixed or has an owner
   decision. If there is damage, the owner decides whether the two weeks start again.
 
-### [ ] T6.6 👤 Release 0.1.0
+### [x] T6.6 👤 Release 0.1.0
 - **Depends:** T6.1 – T6.4, and the M6 milestone review · **Covers:** NFR-COMP-001, NFR-COMP-002, SC-1
 - **Files:** `docs/engineering/RELEASE_CHECKLIST.md`, `CHANGELOG.md`, `pyproject.toml`
 - **Do:** work through the release checklist, including `make escape` on a clean Ubuntu 24.04 x86_64
