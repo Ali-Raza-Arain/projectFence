@@ -1,0 +1,38 @@
+name: Feature request
+description: Something ProjectFence should do and does not.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please look at [the feature list](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/FEATURES.md) first: it may be planned already.
+        For an early idea, start a Discussion.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should ProjectFence do?
+      description: A command, an option or a policy key, with an example if you have one.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+  - type: checkboxes
+    id: impact
+    attributes:
+      label: Would it need any of these?
+      description: They need more care, because they can weaken a boundary.
+      options:
+        - label: Something new inside the sandbox (a file, a variable, a device, a socket)
+        - label: A new network destination
+        - label: A way to change the project without the approval in `apply`
+        - label: Root
+        - label: A new dependency

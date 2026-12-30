@@ -55,6 +55,7 @@ Only the owner tags, publishes, or makes the repository public (the steps marked
 
 ## 3. After the release
 
+- [ ] 👤 Create the GitHub Release for the tag, with the version's section of `CHANGELOG.md` as its notes.
 - [ ] Install from the package index on a clean machine, and run `projectfence check`.
 - [ ] Open the next `Unreleased` section in `CHANGELOG.md`.
 - [ ] Review `docs/planning/RISKS.md`, and close or add risks.

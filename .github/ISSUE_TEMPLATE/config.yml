@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/Ali-Raza-Arain/projectFence/discussions
+    about: How to use ProjectFence, the policy file, early ideas. Please ask here first.
+  - name: Security vulnerability
+    url: https://github.com/Ali-Raza-Arain/projectFence/security/advisories/new
+    about: A boundary that does not hold, or a secret that got through. Report it privately, never in a public issue.

@@ -5,6 +5,8 @@ any feature, and honesty about what is not protected matters more than polish.
 
 > **Status:** early development. 0.1.0 is the first release.
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Development setup
 
 ```bash

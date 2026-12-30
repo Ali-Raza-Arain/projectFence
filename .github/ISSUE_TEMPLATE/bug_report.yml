@@ -1,0 +1,66 @@
+name: Bug report
+description: ProjectFence crashed, left something behind, or did something wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Did a boundary fail?** If the agent reached something it should not, a secret got into the sandbox, or your
+        project changed without your approval, please [report it privately](https://github.com/Ali-Raza-Arain/projectFence/security/advisories/new) instead.
+
+        Issues are public. Before you paste anything, remove keys, private paths and file names you do not want to share.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The full commands, in order. Add your `.projectfence.yaml` if you have one.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output and exit code
+      description: Run `echo $?` right after the command. For exit code 1, add the crash report whose path was printed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of `projectfence check`
+      description: Run it in the same project and the same terminal. It names excluded files, so read it before you paste it.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ProjectFence version
+      description: Output of `projectfence --version`.
+    validations:
+      required: true
+  - type: input
+    id: claude
+    attributes:
+      label: Claude Code version
+      description: Output of `claude --version`.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and Podman version
+      placeholder: Ubuntu 24.04, podman 4.9.3
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else

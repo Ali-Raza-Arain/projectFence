@@ -21,6 +21,11 @@ GITHUB = re.compile(
     r"https://(?:github\.com/Ali-Raza-Arain/projectFence/blob"
     r"|raw\.githubusercontent\.com/Ali-Raza-Arain/projectFence)/main/"
 )
+# Pages outside the repository's files that the README may link to. They are not checked here.
+OUTSIDE = re.compile(
+    r"https://(?:github\.com/Ali-Raza-Arain/projectFence/(?:actions/|discussions$|issues/new/choose$)"
+    r"|pypi\.org/project/projectfence/$|img\.shields\.io/|code\.claude\.com/docs/en/)"
+)
 DOCS = [REPO / "README.md", REPO / "docs/USER_GUIDE.md"]
 
 
@@ -107,6 +112,8 @@ def test_every_link_leads_somewhere(path: Path) -> None:
     links = re.findall(r"\]\(([^)]+)\)", path.read_text())
     assert len(links) > 5
     for link in links:
+        if path.name == "README.md" and OUTSIDE.match(link):
+            continue
         if path.name == "README.md":
             assert GITHUB.match(link) or link.startswith("#"), (
                 f"relative, so broken on PyPI: {link}"

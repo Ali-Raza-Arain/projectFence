@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Issue forms and a code of conduct. The package has keywords on PyPI.
+
+### Changed
+- The README shows a real review, the result of the escape suite, and how ProjectFence differs from Claude Code's
+  built-in sandbox, a dev container and a git worktree.
+
 ## [0.1.0] - 2026-12-30
 
 The first release. Tested with Claude Code 2.1.357 on Ubuntu 24.04 (x86_64): `make escape` passed
