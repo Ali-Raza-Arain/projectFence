@@ -24,6 +24,12 @@ dependencies = ["PyYAML>=6.0"]
 # Development tools are pinned in constraints-dev.txt (CODING_STANDARDS § 6, ADR-0012).
 dev = ["pytest", "pytest-cov", "ruff", "mypy", "types-PyYAML"]
 
+[project.urls]
+Homepage = "https://github.com/Ali-Raza-Arain/projectFence"
+Documentation = "https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md"
+Issues = "https://github.com/Ali-Raza-Arain/projectFence/issues"
+Changelog = "https://github.com/Ali-Raza-Arain/projectFence/blob/main/CHANGELOG.md"
+
 [project.scripts]
 projectfence = "projectfence.cli:main"
 
