@@ -33,7 +33,8 @@ The agent can reach only Anthropic's API and login servers, and the domains you 
 There is no package yet. From a clone:
 
 ```bash
-cd projectfence
+git clone https://github.com/Ali-Raza-Arain/projectFence.git
+cd projectFence
 make install
 ln -s "$PWD/.venv/bin/projectfence" ~/.local/bin/projectfence   # needs ~/.local/bin on your PATH
 projectfence update   # copies your Claude Code and builds the sandbox image (downloads packages)

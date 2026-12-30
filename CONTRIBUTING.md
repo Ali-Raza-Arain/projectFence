@@ -8,8 +8,8 @@ any feature, and honesty about what is not protected matters more than polish.
 ## Development setup
 
 ```bash
-git clone <repository URL>
-cd projectfence
+git clone https://github.com/Ali-Raza-Arain/projectFence.git
+cd projectFence
 make install     # creates .venv and installs the pinned dev tools from constraints-dev.txt
 make check
 ```
@@ -33,6 +33,12 @@ Podman, the runtime chosen in ADR-0010.
    - the checkbox in `docs/planning/TASKS.md`;
    - `CHANGELOG.md` (Unreleased).
 7. Open the pull request with the template checklist.
+
+**How a pull request is accepted.** The maintainer reviews it and adds an accepted change to `main` as
+a commit of their own, with a `Co-authored-by` line that credits you by the name and address in your
+commits. The pull request is then closed with a link to that commit. GitHub shows it as closed, not
+merged, but your change is in. If you do not want your address there, use your GitHub `noreply`
+address in your commits.
 
 ## Commit messages
 

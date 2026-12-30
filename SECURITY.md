@@ -10,7 +10,6 @@ Please **do not open a public issue.**
 
 - Report it through GitHub's **private vulnerability reporting**: the repository's **Security**
   tab → **Report a vulnerability** (D48).
-- While the repository is private, contact the owner directly through GitHub.
 
 Please include:
 - what you did, step by step;
