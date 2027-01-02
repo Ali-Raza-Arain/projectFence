@@ -24,6 +24,7 @@ from projectfence.cli.logout_command import LOGOUT
 from projectfence.cli.registry import HANDLER_KEY, RECOVERS_KEY, Command, add_commands
 from projectfence.cli.review_command import REVIEW
 from projectfence.cli.run_command import RUN
+from projectfence.cli.status_command import STATUS
 from projectfence.cli.text import one_line
 from projectfence.cli.update_command import UPDATE
 from projectfence.errors import (
@@ -44,7 +45,7 @@ NOTHING_YET = "In development: no commands are implemented yet."
 HELP_FIX = "run 'projectfence --help' to see the usage"
 
 # The implemented commands, in the order --help lists them.
-COMMANDS: list[Command] = [INIT, CHECK, RUN, LIST, REVIEW, APPLY, DISCARD, LOGOUT, UPDATE]
+COMMANDS: list[Command] = [INIT, CHECK, RUN, STATUS, LIST, REVIEW, APPLY, DISCARD, LOGOUT, UPDATE]
 
 
 class _Parser(argparse.ArgumentParser):

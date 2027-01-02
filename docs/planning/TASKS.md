@@ -784,8 +784,8 @@ requirement IDs, in the same change as its tests.
   - an attempt during start or teardown leaves nothing running and no wrong state;
   - a normal Claude Code session with the option on is not ended by Claude Code's own traffic.
 
-### [ ] T7.4 `status`
-- **Depends:** T7.3 · **Covers:** F-17, NFR-SEC-008
+### [x] T7.4 `status`
+- **Depends:** T7.3 · **Covers:** F-17, FR-SES-009, NFR-SEC-008
 - **Files:** `src/projectfence/cli/`, `src/projectfence/sessions/`, CLI_SPEC, ARCHITECTURE, tests
 - **Do:**
   - `projectfence status`, for a second terminal: the running session of this project, the names and number

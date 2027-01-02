@@ -27,7 +27,7 @@ class Command:
     summary: str
     handler: Handler
     configure: Configure = field(default=_no_options)
-    recovers: bool = True  # recover leftover sessions first (every command but check, T4.4)
+    recovers: bool = True  # recover leftover sessions first (all but check and status)
 
 
 HANDLER_KEY = "_projectfence_handler"

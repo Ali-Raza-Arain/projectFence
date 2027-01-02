@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
   sandbox. The approval screen and `check` show every entry.
 - The policy option `network.on_block: "end"` ends the session at the first attempt to reach something that is
   not allowed. The work is kept, and `run` names the host and exits with 7.
+- `projectfence status`, for a second terminal, shows the files the running session has added, changed and deleted so
+  far, and the hosts that were blocked. It refreshes itself and only reads.
 
 ### Changed
 - The README shows a real review, the result of the escape suite, and how ProjectFence differs from Claude Code's

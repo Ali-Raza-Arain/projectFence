@@ -126,11 +126,12 @@ document says *what* must happen, not the syntax.
 | FR-SES-001 | MUST | One command starts a session in the current project | US-01 |
 | FR-SES-002 | MUST | Each session gets a unique ID, shown when the session starts | K10–K12 |
 | FR-SES-003 | MUST | When the session ends, the sandbox and every process in it are removed. A session ends when Claude Code exits, when an error occurs, or when ProjectFence receives SIGINT, SIGTERM or SIGHUP (for example, the terminal was closed) | K9, US-09 |
-| FR-SES-004 | MUST | If ProjectFence was killed without cleaning up, the next ProjectFence command (any command except `check`) finds the leftover sandbox and removes it. The workspace is kept | K9, N1 |
+| FR-SES-004 | MUST | If ProjectFence was killed without cleaning up, the next ProjectFence command (any command except `check` and `status`) finds the leftover sandbox and removes it. The workspace is kept | K9, N1 |
 | FR-SES-005 | MUST | After the session ends, the workspace is kept until it is applied or discarded | K9, N1 |
 | FR-SES-006 | MUST | The user can list the kept sessions of the current project. The list shows the ID, start time, state and number of changed files | D28, US-14 |
 | FR-SES-007 | MUST | A new session is refused while another session's sandbox for the same project is still running | Brief § 7 (parallel sessions later) |
 | FR-SES-008 | SHOULD | When the session ends, the tool shows the session ID and the next steps: review, apply or discard | UX "nothing silent" |
+| FR-SES-009 | MUST | While a session runs, the user can see from another terminal which files it has added, changed and deleted so far, and which hosts were blocked. This only reads: it changes neither the session, the workspace nor the project, and never keeps `run` from working | D71, D73, S2 |
 
 ## 8. Review (FR-REV)
 

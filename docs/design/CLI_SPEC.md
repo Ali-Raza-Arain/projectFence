@@ -12,7 +12,7 @@ Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
 `projectfence` (D36).
 
 **Project.**
-- `init`, `check`, `run` and `list` work on the git repository that contains the current
+- `init`, `check`, `run`, `status` and `list` work on the git repository that contains the current
   folder. Its top-level folder is the project root (FR-WS-001).
 - `review`, `apply` and `discard` do the same when no ID is given. With an explicit ID, they work
   from any folder, because the session record names its project.
@@ -24,7 +24,7 @@ Sources: [functional requirements](../requirements/FUNCTIONAL_REQUIREMENTS.md),
   (D33). If there is none, the command fails with exit 4.
 
 **Output streams.**
-- stdout: results only (the check table, the session list, the review).
+- stdout: results only (the check table, the session list, the status, the review).
 - stderr: progress, warnings, errors and prompts.
 
 **Color.** Color is used only when the stream is a terminal and `NO_COLOR` is not set.
@@ -400,6 +400,43 @@ image and the packages (NFR-SEC-002). How long `update` takes depends on that do
 
 Exit codes: 0; 5 if a prerequisite is missing (for example, no `claude` on PATH); 6 if the image
 build fails.
+
+### 3.10 `status`
+
+Shows what the running session of the current project has done so far. It is for a second terminal, because
+Claude Code's screen fills the first one (F-17, D71, D73).
+
+```
+session k3f9qa · running for 12 min
+3 changed · 12,342 added · 1 deleted · 2 network attempts blocked
+
+  changed  package.json
+  changed  src/app.py
+  changed  src/db.py
+  added    node_modules/  (12,341 files)
+  added    src/new.py
+  deleted  old.py
+
+blocked: registry.npmjs.org (2)
+This is a snapshot, and it counts files that git ignores too.
+After the session, the exact changes: projectfence review k3f9qa
+```
+
+- It shows names and counts only: no file contents and no line counts. Names and hosts are escaped.
+- A folder that the copy did not have is one line, with the number of files in it. A rename shows as one deleted
+  and one added file. Hosts are shown as at the end of `run` (§ 3.3).
+- **On a terminal** it refreshes 2 seconds after each look, on the terminal's other screen, and shortens the list and
+  the lines to fit (`+N more`). When the session ends, it prints the last list and exits. Ctrl+C ends only `status`
+  (exit 130).
+- **Anywhere else** (a pipe, a file, or `TERM=dumb`) it prints the full list once.
+- **It only reads.** It takes no lock, changes neither the session, the workspace nor the project, and does not recover
+  leftover sessions (SESSION_SPEC § 2). Git never reads the workspace: files are compared with ProjectFence's own
+  baseline, links are not followed, and special files are named but never opened.
+- Files that could not be read are counted in a warning. It looks at most at 200,000 items and 200 levels of folders, and
+  says so if there are more.
+
+Exit codes: 0; 4 outside a git repository, if the project has no running session, or if it is still starting; 5 if the
+sessions folder or the log cannot be read; 130 on Ctrl+C.
 
 ## 4. Examples
 

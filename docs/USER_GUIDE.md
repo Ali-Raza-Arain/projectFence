@@ -179,6 +179,24 @@ After Claude Code closes, `run` prints the number of changed files, the blocked 
 log and the next commands. Claude Code itself may suggest `claude --resume …`: that works only inside a
 ProjectFence session.
 
+### `projectfence status`
+
+New in 0.2.0. Shows what the running session has done so far. Run it in the project, in a second terminal. It
+refreshes every 2 seconds until the session ends; Ctrl+C closes only this view.
+
+```
+session k3f9qa · running for 12 min
+1 changed · 12,342 added · 0 deleted · 2 network attempts blocked
+
+  changed  package.json
+  added    node_modules/  (12,341 files)
+  added    src/new.py
+
+blocked: registry.npmjs.org (2)
+```
+
+It is a snapshot and counts files that git ignores too. `review` shows the exact changes after the session.
+
 ### `projectfence list [--all]`
 
 Lists the sessions you have not applied or discarded yet. `--all` lists every project's.

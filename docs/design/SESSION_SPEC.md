@@ -31,7 +31,7 @@ are handled, which files review highlights, and the audit log format.
 | `changed_files` | Number of changed files, recorded when the session ends |
 | `claude_version` | The Claude Code version in the sandbox |
 
-**Recovery.** Every command except `check` (which never changes anything, FR-ENV-003) starts by:
+**Recovery.** Every command except `check` (which never changes anything, FR-ENV-003) and `status` (which only reads) starts by:
 - removing the sandboxes of `stale` sessions;
 - removing the gateway socket folder of a session whose owner is dead (owner decision 2026-12-19,
   T4.8);

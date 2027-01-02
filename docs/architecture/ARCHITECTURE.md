@@ -72,7 +72,7 @@ What crosses each boundary:
 | **policy** | Loads and validates the policy file; supplies the defaults. Matches paths: exclude beats read-only, and include only adds gitignored files | FR-POL-* |
 | **project** | Inspects the original repository: its root, the tracked, untracked and ignored files, and the warnings (uncommitted changes, submodules, outside symlinks, LFS) | FR-WS-001, FR-WS-009, FR-WS-010 |
 | **workspace** | Creates the workspace and copies the allowed files. Records fingerprints. Creates the trusted baseline and the agent's own git repository | FR-WS-002 – 008, FR-WS-011 |
-| **sessions** | Session records, states, the per-project lock, the session list, and recovery of leftovers after a crash | FR-SES-* |
+| **sessions** | Session records, states, the per-project lock, the session list, the live status, and recovery of leftovers after a crash | FR-SES-* |
 | **sandbox** | A runtime interface (§ 5) plus the implementation the spike chooses. Starts, waits for and stops the sandbox | FR-SBX-*, FR-ENV-001 |
 | **gateway** | The allowlist proxy. Decides per connection and reports every decision to audit | FR-NET-* |
 | **auth** | The login folder, and passing an API key into the sandbox | FR-AUTH-* |
@@ -129,7 +129,7 @@ Dependencies point downward only:
                                             └─► discarded (workspace removed)
 ```
 
-- **stale:** `running` with a dead ProjectFence process. Any later command except `check`
+- **stale:** `running` with a dead ProjectFence process. Any later command except `check` and `status`
   removes the leftover sandbox and moves the session to `ended` (FR-SES-004).
 - **applying + journal present:** an interrupted apply. Every command warns, and
   `apply <id> --restore` restores the backup (FR-APP-007).
@@ -301,6 +301,11 @@ The workspace is untrusted (D32, NFR-SEC-008). The change set is built like this
    - a symlink pointing outside the project.
 4. Produce a summary, a readable diff, and the exact new content that apply writes.
 
+**While the session runs,** `status` (CLI_SPEC § 3.10) does not build a change set. `workspace/live.py` lists the
+baseline with git (`ls-tree`, which never touches the workspace), walks the workspace by descriptor without following
+links, and hashes the files itself. Items that change or vanish during the walk are expected. What it shows is never
+used by review or apply.
+
 New files that the workspace's `.gitignore` ignores are left out and named. Paths are checked
 against the session's policy and the current one (session spec § 7). Renames are found for display
 only; for apply, a rename is a deletion and an addition.
@@ -417,7 +422,7 @@ left in a state the next run can repair.
 - The workspace is **not** part of the session teardown. It stays until apply or discard (N1).
   The only exception is a session whose sandbox never started: its workspace holds no agent
   work, so it is removed. Once the sandbox has started, the workspace is always kept.
-- After a SIGKILL, `sessions` recovery on the next command (except `check`) replaces the teardown
+- After a SIGKILL, `sessions` recovery on the next command (except `check` and `status`) replaces the teardown
   (§ 4.2).
 
 ## 12. Repository layout (target)
