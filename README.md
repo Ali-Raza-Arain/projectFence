@@ -25,6 +25,9 @@ ProjectFence is a local command-line tool for Linux. It makes two promises:
 The agent can reach only Anthropic's API and login servers, and the domains you list. What this does
 **not** cover is [below](#what-is-not-protected). Please read it before you rely on ProjectFence.
 
+ProjectFence itself sends no data to anyone: no telemetry, no usage data, no update checks. Its logs stay on your
+machine. Besides passing on the agent's allowed traffic, it goes online only when you run `projectfence update`.
+
 Before the 0.2.0 release, its escape suite blocked [all 25 threats](#tested-against-escapes) on a clean machine.
 
 ## What a review looks like
