@@ -112,9 +112,12 @@ def _originals(session_dir: Path) -> dict[str, _Original]:
 
 
 def _names(folder: int) -> list[str]:
-    """The names in an open folder: never more than the walk can use, however many there are."""
+    """The names in an open folder: never more than the walk can use, however many there are.
+
+    That is one more than ``MAX_ITEMS``, so the walk sees that it was cut, and one for the ``.git``
+    at the top, which the walk does not count."""
     with os.scandir(folder) as entries:
-        return [entry.name for entry in islice(entries, MAX_ITEMS + 1)]
+        return [entry.name for entry in islice(entries, MAX_ITEMS + 2)]
 
 
 def _parents(path: str) -> Iterator[str]:

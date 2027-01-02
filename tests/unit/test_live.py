@@ -1,8 +1,10 @@
 """The live look at a workspace (T7.4): real files and a real baseline, no container."""
 
+import contextlib
 import os
 import socket
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -219,9 +221,30 @@ def test_the_work_is_bounded(session: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert look.cut and look.count(LiveKind.DELETED) == 0  # unseen is not deleted
     folder = os.open(work, os.O_RDONLY)
     try:
-        assert len(live._names(folder)) == 3  # a folder with millions of names is not read whole
+        assert len(live._names(folder)) == 4  # a folder with millions of names is not read whole
     finally:
         os.close(folder)
+
+
+@pytest.mark.parametrize("git_first", [True, False])
+def test_a_cut_list_says_so_wherever_the_git_folder_is(
+    session: Path, monkeypatch: pytest.MonkeyPatch, git_first: bool
+) -> None:
+    # Covers: FR-SES-009
+    real = os.scandir  # its order depends on the file system
+
+    @contextlib.contextmanager
+    def in_order(folder: int) -> Iterator[Iterator[os.DirEntry[str]]]:
+        with real(folder) as entries:
+            yield iter(sorted(entries, key=lambda e: (e.name == ".git") != git_first))
+
+    monkeypatch.setattr(live.os, "scandir", in_order)
+    work = session / "workspace"
+    (work / "src" / "app.py").unlink()
+    (work / "src").rmdir()  # so that nothing below the top fills the count
+    top = len(os.listdir(work)) - 1  # without .git
+    monkeypatch.setattr(live, "MAX_ITEMS", top - 1)
+    assert LiveTree(session).look().cut
 
 
 def test_an_unchanged_file_is_hashed_only_once(
