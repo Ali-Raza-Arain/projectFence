@@ -372,9 +372,11 @@ def test_an_idle_tunnel_is_closed(gw: _Env) -> None:
 
 
 def test_too_many_tunnels_get_503(environ: dict[str, str], upstream: _Upstream) -> None:
-    # Covers: FR-NET-005, FR-NET-006
+    # Covers: FR-NET-005, FR-NET-006, FR-NET-009 (part)
     gateway, log = _start(environ, upstream, Limits(max_tunnels=1))
     env = _Env(gateway, log, environ)
+    wire = Tripwire()
+    gateway._on_forbidden = wire.trip
     try:
         with env.client() as first:
             first.sendall(b"CONNECT pypi.org:443 HTTP/1.1\r\n\r\n")
@@ -383,6 +385,8 @@ def test_too_many_tunnels_get_503(environ: dict[str, str], upstream: _Upstream) 
                 b"HTTP/1.1 503 Service Unavailable"
             )
             assert _wait_for(env, "net.block")["reason"] == "too_many"
+        gateway.stop()
+        assert wire.first is None  # an allowed host: not a forbidden attempt (FR-NET-009)
     finally:
         gateway.stop()
         log.close()

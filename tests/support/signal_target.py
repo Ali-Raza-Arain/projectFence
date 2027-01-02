@@ -40,10 +40,10 @@ def _hold(args: argparse.Namespace) -> int:
     for name in "abc":
         TRACKER.register(f"resource {name}", lambda name=name: _undo(name))
         _note(f"create {name}")
-    print("ready", flush=True)
-    if "finish" in MODES:
-        return 0
     try:
+        print("ready", flush=True)  # inside: the signal may come before the next line runs
+        if "finish" in MODES:
+            return 0
         time.sleep(60)
     finally:
         if "local" in MODES:

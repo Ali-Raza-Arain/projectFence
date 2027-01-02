@@ -23,6 +23,7 @@ from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum
+from itertools import islice
 from pathlib import Path
 
 from projectfence.system.files import open_parent
@@ -110,6 +111,12 @@ def _originals(session_dir: Path) -> dict[str, _Original]:
     return found
 
 
+def _names(folder: int) -> list[str]:
+    """The names in an open folder: never more than the walk can use, however many there are."""
+    with os.scandir(folder) as entries:
+        return [entry.name for entry in islice(entries, MAX_ITEMS + 1)]
+
+
 def _parents(path: str) -> Iterator[str]:
     """``a/`` and ``a/b/`` for ``a/b/c``."""
     at = path.find("/")
@@ -165,7 +172,7 @@ class LiveTree:
         try:
             root = os.open(self._root, _FOLDER)
             stack.append((root, "", iter(())))
-            stack[0] = (root, "", iter(os.listdir(root)))
+            stack[0] = (root, "", iter(_names(root)))
             while stack:
                 folder, prefix, names = stack[-1]
                 name = next(names, None)
@@ -186,7 +193,7 @@ class LiveTree:
                             continue
                         child = os.open(name, _FOLDER, dir_fd=folder)
                         stack.append((child, f"{prefix}{name}/", iter(())))
-                        stack[-1] = (child, f"{prefix}{name}/", iter(os.listdir(child)))
+                        stack[-1] = (child, f"{prefix}{name}/", iter(_names(child)))
                         continue
                 except FileNotFoundError:
                     continue
@@ -232,7 +239,7 @@ class LiveTree:
                 return None
             left = item.info.st_size
             digest = _blob_hash(left)
-            while left > 0 and (chunk := os.read(fd, min(CHUNK, left))):
+            while chunk := os.read(fd, min(CHUNK, left)):  # never past its first size
                 digest.update(chunk)
                 left -= len(chunk)
             if _signature(os.fstat(fd)) != _signature(item.info):

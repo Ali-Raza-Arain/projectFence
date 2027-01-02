@@ -361,7 +361,11 @@ def test_a_signal_wins_over_a_blocked_attempt(
 
 @pytest.mark.parametrize(
     ("forbidden", "named"),
-    [(("evil.example", 443), "evil.example:443"), (("", 0), "(bad request)")],
+    [
+        (("evil.example", 443), "evil.example:443"),
+        (("", 0), "(bad request)"),
+        (("a\x1b[2Jb", 1), "a\\x1b[2Jb:1"),  # escaped, and only once
+    ],
 )
 def test_run_exits_7_and_names_the_host(
     tmp_path: Path,
@@ -561,7 +565,10 @@ def test_an_error_is_not_logged_as_a_signal(
 ) -> None:
     # Covers: FR-AUD-001, FR-AUD-003
     setattr(fake, where, error)
+    restored: list[object] = []
+    monkeypatch.setattr(run_command.SavedTerminal, "restore", lambda self: restored.append(self))
     assert run_cli(project, environ, fake, monkeypatch) == code
+    assert len(restored) == 1  # Claude Code may have left its modes on (D70)
     log = only_log(environ)
     (ended,) = [event for event in log if event["event"] == "sandbox.ended"]
     assert (ended["how"], ended["code"]) == (how, -1)

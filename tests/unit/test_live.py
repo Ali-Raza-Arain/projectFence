@@ -129,11 +129,70 @@ def test_what_disappears_or_changes_while_it_is_read_is_no_error(
         patch.setattr(live.os, "read", read_while_it_grows)
         first = tree.look()
     assert ("changed", "b.txt", 1) in shown(first)
+    assert first.unread == 0  # gone is not "could not be read"
     assert shown(tree.look()) == [
         ("changed", "b.txt", 1),
         ("deleted", "a.txt", 1),
         ("deleted", "src/app.py", 1),
     ]
+
+
+def test_what_is_swapped_after_the_first_look_at_it_is_not_opened(
+    session: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: NFR-SEC-008
+    work, outside = session / "workspace", tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("FAKE")
+    real_stat, real_read = os.stat, os.read
+    reads: list[int] = []
+
+    def stat_then_swapped(path: object, **kwargs: object) -> os.stat_result:
+        info = real_stat(path, **kwargs)  # type: ignore[call-overload]
+        if path == "src" and not (work / "src").is_symlink():
+            (work / "src").rename(session / "moved")
+            (work / "src").symlink_to(outside)
+        if path == "a.txt":
+            (work / "a.txt").unlink()
+            (work / "a.txt").write_text("one\n")
+        return info  # type: ignore[no-any-return]
+
+    def read(fd: int, size: int) -> bytes:
+        reads.append(os.fstat(fd).st_ino)
+        return real_read(fd, size)
+
+    tree = LiveTree(session)
+    monkeypatch.setattr(live.os, "stat", stat_then_swapped)
+    monkeypatch.setattr(live.os, "read", read)
+    look = tree.look()
+    assert not any("secret" in path or path == "src/" for _, path, _ in shown(look))
+    assert real_stat(work / "a.txt").st_ino not in reads
+
+
+def test_an_empty_file_that_became_a_fifo_is_changed(tmp_path: Path) -> None:
+    # Covers: FR-SES-009
+    work = tmp_path / "session" / "workspace"
+    work.mkdir(parents=True)
+    (work / "empty").write_text("")
+    create_repositories(work.parent)
+    (work / "empty").unlink()
+    os.mkfifo(work / "empty")
+    assert shown(LiveTree(work.parent).look()) == [("changed", "empty", 1)]
+
+
+def test_only_the_git_folder_at_the_top_is_left_out(session: Path) -> None:
+    # Covers: FR-SES-009
+    nested = session / "workspace" / "src" / ".git"
+    nested.mkdir()
+    (nested / "config").write_text("")
+    assert shown(LiveTree(session).look()) == [("added", "src/.git/", 1)]
+
+
+def test_an_unreadable_file_is_counted(session: Path) -> None:
+    # Covers: FR-SES-009
+    (session / "workspace" / "a.txt").chmod(0)
+    look = LiveTree(session).look()
+    assert shown(look) == [] and look.unread == 1
 
 
 def test_an_unreadable_folder_is_counted_and_not_called_deleted(session: Path) -> None:
@@ -158,6 +217,11 @@ def test_the_work_is_bounded(session: Path, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(live, "MAX_ITEMS", 2)
     look = LiveTree(session).look()
     assert look.cut and look.count(LiveKind.DELETED) == 0  # unseen is not deleted
+    folder = os.open(work, os.O_RDONLY)
+    try:
+        assert len(live._names(folder)) == 3  # a folder with millions of names is not read whole
+    finally:
+        os.close(folder)
 
 
 def test_an_unchanged_file_is_hashed_only_once(

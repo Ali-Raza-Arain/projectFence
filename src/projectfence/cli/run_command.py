@@ -83,7 +83,7 @@ def run_run(args: argparse.Namespace) -> int:
         ui.line(line)
     if ended.forbidden is not None:
         host, port = ended.forbidden
-        target = f"{one_line(host)}:{port}" if host else NO_HOST
+        target = f"{host}:{port}" if host else NO_HOST  # raw: main() escapes errors
         raise ProjectFenceError(
             f"the session was ended because of a blocked network attempt: {target}",
             "the work is kept; review it. If the attempt was fine, add the domain to"

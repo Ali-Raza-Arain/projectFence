@@ -448,6 +448,21 @@ def test_wait_or_end_returns_the_code_of_an_agent_that_exits(
     assert fake.subs() == ["wait"]  # nothing was killed
 
 
+def test_wait_or_end_returns_even_if_podman_hangs(
+    session: Path, fake: FakePodman, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-NET-009 (part)
+    sandbox = podman.start(make_spec(session), {}, tracker=fake.tracker)
+
+    def hangs(*_: object, **__: object) -> Result:
+        raise ProjectFenceError("podman did not answer", "fix", Category.SANDBOX)
+
+    monkeypatch.setattr(podman, "run", hangs)
+    ending = threading.Event()
+    ending.set()
+    assert podman.wait_or_end(sandbox, ending) == -1  # ``stop`` follows and removes it
+
+
 @pytest.mark.parametrize("fail", ["", "kill"])
 def test_wait_or_end_kills_the_container_not_the_terminal_client(
     session: Path, fake: FakePodman, fail: str
