@@ -209,29 +209,30 @@ Milestones and versions are in the roadmap.
 
 ## 13. Competitive landscape
 
-First checked on the web 2026-11-07; checked again 2026-12-23 for the release (T6.6). Details change
+First checked on the web 2026-11-07; checked again 2026-12-23 (T6.6) and 2027-01-02 (T7.7) for the releases. Details change
 quickly. Most sources are the projects' own pages; secondary sources are marked.
 
 | Tool | What it does | Overlap |
 |---|---|---|
+| [Mudroom](https://github.com/Kernel-Hunter/mudroom) | MIT, first published in October 2026, 0.7.4 on 2026-12-28. Runs Claude Code and other agents on a copy of the project without `.env` files and keys, behind a domain allowlist; changes come back after a review, per file or hunk, with undo. A Mac app, and a CLI for Linux with Docker or Podman (from its README, not tried) | Very high: the same core idea |
 | [Claude Code built-in sandbox](https://code.claude.com/docs/en/sandboxing) | Uses bubblewrap and socat on Linux. Writes limited to the working folder; reads cover most of the machine except common credential folders; deny and allow rules for paths; a proxy with a domain allowlist | High |
 | [Anthropic sandbox-runtime](https://anthropic.com/research/claude-code-sandboxing) | The same sandbox as an open-source package; it can wrap the whole Claude Code process (secondary source for the wrapping) | High |
-| [h5i](https://raw.githubusercontent.com/h5i-dev/h5i/main/README.md) | Agents in sandboxed git worktrees; records prompts, commands and reviews behind each change. A rootless Podman tier with an egress allowlist is described only by secondary sources | High |
+| [h5i](https://raw.githubusercontent.com/h5i-dev/h5i/main/README.md) | Agents in sandboxed git worktrees; records prompts, commands and reviews behind each change. A rootless Podman tier with an egress allowlist is described only by secondary sources. On 2027-01-02 the linked README described a different project, a Rust framework | High |
 | [Eclipse Enclave](https://enclave.eclipse.dev/) | MIT. Agents in Docker or Podman containers, one git worktree per parallel agent, a gateway sidecar with DNS and SNI egress rules, request logs and secret placeholders. 1.0 announced 2026-11-19 (news sources) | High |
-| [NVIDIA OpenShell](https://github.com/NVIDIA/OpenShell) | Apache-2.0. Released (0.1.0 and later): kernel-level sandboxes, a gateway, YAML policies, credential management; runs Claude Code | Medium |
-| [Docker Sandboxes](https://www.docker.com/products/docker-sandboxes/) | MicroVM per agent. Linux was "upcoming" in January 2026; the product page now gives an Ubuntu install path (KVM). No dated Linux release found | Medium |
+| [NVIDIA OpenShell](https://github.com/NVIDIA/OpenShell) | Apache-2.0. Released (0.1.0 and later): kernel-level sandboxes, a gateway, YAML policies, credential management; runs Claude Code. Donated to the CNCF in November 2026 | Medium |
+| [Docker Sandboxes](https://www.docker.com/products/docker-sandboxes/) | MicroVM per agent. Linux was "upcoming" in January 2026; the install page now names Ubuntu 24.04 or later, with KVM | Medium |
 | [GitHub Copilot local sandbox](https://github.blog/changelog/2026-10-07-local-sandboxing-for-github-copilot-now-generally-available/) | Generally available since 2026-10-07. bubblewrap and slirp4netns on Linux. Copilot only | Low |
 | [hoophq Fence](https://hoop.dev/labs/fence), [NockLock](https://pkg.go.dev/github.com/nocktechnologies/nocklock@v0.1.0) | Fence (MIT) blocks dangerous commands through Claude Code hooks; hoop.dev's gateway hides secrets behind placeholders. NockLock limits secrets, files and domains (not found again on 2026-12-23) | Medium. The name "fence" is used by more than one tool |
 
 Also seen on 2026-12-23: container wrappers for Claude Code such as
 [trailofbits/claude-code-devcontainer](https://github.com/trailofbits/claude-code-devcontainer) and
-[SandboxedClaudeCode](https://github.com/CaptainMcCrank/SandboxedClaudeCode). None of the tools found
-copies a project without its secret files and applies the agent's work only as an approved, fresh
-patch.
+[SandboxedClaudeCode](https://github.com/CaptainMcCrank/SandboxedClaudeCode). On that day no tool
+was found that copies a project without its secret files and applies the agent's work only after
+approval. **That is no longer true: Mudroom does both** (found on 2027-01-02), and it also never overwrites the
+developer's own newer edits.
 
 **Possible edge (not proven yet):**
-- Secrets never enter the sandbox at all.
-- The original changes only through an approved patch that is still fresh.
+- The git history stays out of the sandbox too, and an excluded path can hold a stand-in.
 - Read-only paths are enforced when a patch is applied.
 - The escape tests are published.
 
