@@ -3,7 +3,7 @@
 Thank you for helping. ProjectFence is a security tool. A boundary that holds matters more than
 any feature, and honesty about what is not protected matters more than polish.
 
-> **Status:** early development. 0.1.0 is the first release.
+> **Status:** early development (alpha).
 
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 

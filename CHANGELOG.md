@@ -4,7 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] - unreleased
+## [Unreleased]
+
+## [0.2.0] - 2027-01-02
+
+Tested with Claude Code 2.1.357 on Ubuntu 24.04 (x86_64): `make escape` passed all 25 threats on a clean
+machine ([the output](docs/releases/0.2.0/escape.txt)).
 
 ### Added
 - Issue forms and a code of conduct. The package has keywords on PyPI.

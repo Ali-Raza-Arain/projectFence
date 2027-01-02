@@ -8,7 +8,7 @@
 Run Claude Code on a protected copy of your project. You review every change before it reaches the
 real one.
 
-> **Status:** 0.1.0 is the first release, and an early one (alpha). What comes next is in the
+> **Status:** 0.2.0 is an early release (alpha). What comes next is in the
 > [roadmap](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/ROADMAP.md).
 
 ![Without ProjectFence, the agent works on your files directly. With it, the agent works on a copy](https://raw.githubusercontent.com/Ali-Raza-Arain/projectFence/main/docs/visual/img/01-without-and-with.svg)
@@ -25,7 +25,7 @@ ProjectFence is a local command-line tool for Linux. It makes two promises:
 The agent can reach only Anthropic's API and login servers, and the domains you list. What this does
 **not** cover is [below](#what-is-not-protected). Please read it before you rely on ProjectFence.
 
-Before the 0.1.0 release, its escape suite blocked [all 25 threats](#tested-against-escapes) on a clean machine.
+Before the 0.2.0 release, its escape suite blocked [all 25 threats](#tested-against-escapes) on a clean machine.
 
 ## What a review looks like
 
@@ -62,7 +62,7 @@ project's path shortened.
 - Python 3.12 or newer, and git 2.43 or newer.
 - Podman 4.9 or newer: `sudo apt install podman`. ProjectFence itself never needs root.
 - Claude Code, installed with its native installer. An npm install does not work in the sandbox.
-  0.1.0 was tested with Claude Code 2.1.357.
+  0.2.0 was tested with Claude Code 2.1.357.
 
 ## Install
 
@@ -94,7 +94,7 @@ projectfence run       # opens Claude Code on a copy; /exit ends the session
 ```
 
 The first time, Claude Code asks you to log in inside the sandbox. While it works, `projectfence status` in a second
-terminal shows what has changed and what was blocked (from 0.2.0). At the end, `run` prints the next
+terminal shows what has changed and what was blocked. At the end, `run` prints the next
 commands:
 
 ```bash
@@ -111,9 +111,9 @@ something goes wrong.
 ## Tested against escapes
 
 ProjectFence comes with a suite that attacks its own sandbox: it tries to read your home folder and excluded
-files, reach other servers, write to the original project, hide changes from review, and more. Before the 0.1.0
+files, reach other servers, write to the original project, hide changes from review, and more. Before the 0.2.0
 release it ran on a clean Ubuntu 24.04 VM, and **all 25 threats** in the security model were blocked
-([the full output](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/releases/0.1.0/escape.txt)). That shows these attacks fail, not that no other can
+([the full output](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/releases/0.2.0/escape.txt)). That shows these attacks fail, not that no other can
 work. You can [run it yourself](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md#test-the-boundaries-yourself) with `make escape`.
 
 ## Why not something simpler?
@@ -158,7 +158,7 @@ Also true:
 Limits you will notice:
 
 - **Tests that need the real content of an excluded file cannot run** in the sandbox. If they only need the file to be
-  there, the policy can name [a stand-in](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md#a-stand-in-for-an-excluded-file), such as `.env.example` for `.env` (from 0.2.0).
+  there, the policy can name [a stand-in](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md#a-stand-in-for-an-excluded-file), such as `.env.example` for `.env`.
 - **There is no git history in the sandbox.** The agent starts from one fresh commit.
 - **Untested platforms:** anything but Ubuntu 24.04 on x86_64.
 
