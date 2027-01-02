@@ -799,7 +799,7 @@ requirement IDs, in the same change as its tests.
   - with no running session it says so;
   - one refresh is measured on 50,000 files.
 
-### [ ] T7.5 🧪 Spike: credential proxy
+### [x] T7.5 🧪 Spike: credential proxy
 - **Depends:** T6.6 · **Covers:** F-16 (spike only)
 - **Do:** find out, with throwaway code that is not shipped, whether Claude Code can work while its key or login
   stays outside the sandbox:

@@ -25,6 +25,7 @@ Work may build against a Proposed ADR, but must not change its decision without 
 | [0010](0010-sandbox-runtime-rootless-podman.md) | Sandbox runtime: rootless Podman | Accepted |
 | [0011](0011-gateway-wiring-and-claude-settings.md) | Gateway wiring over a Unix socket; Claude Code settings in the sandbox | Accepted |
 | [0012](0012-development-tooling.md) | Development tooling: argparse, pytest, ruff, mypy, venv + pip, hatchling | Accepted |
+| [0013](0013-credential-proxy.md) | Credential proxy for API keys only, built on request | Accepted |
 
 ADR-0012 was written before ADR-0010 and ADR-0011, because those two numbers were held for the M0
 spike.

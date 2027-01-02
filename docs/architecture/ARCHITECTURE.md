@@ -474,7 +474,7 @@ projectfence/                     repository root
   scope (PRD § 6).
 - The agent can read its own login inside the sandbox: only the credentials file is shared across
   projects (D57). Each project's Claude config, including its history, stays with that project.
-  The credential proxy (F-16) is the later fix.
+  A credential proxy (F-16) could change this for API keys only (ADR-0013).
 - The sandbox has only the tools in its image (D56). A project whose tools are missing needs a
   suitable `sandbox.image`.
 - The agent sees no git history (D27).

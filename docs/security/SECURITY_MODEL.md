@@ -81,10 +81,13 @@ The docs and the README must state these plainly (NFR-SEC-007, NFR-DOC-002).
 2. **Code sent to the Anthropic API.** The agent sends project content to the model by design.
 3. **The agent can read its own login.** If Claude Code is compromised inside the sandbox, the
    login can be sent through an allowed Anthropic domain. Only the credentials file is shared
-   across projects (D57). The credential proxy (F-16) is the planned fix.
+   across projects (D57). A credential proxy (F-16) could
+   change this for API keys, but not for a subscription login (ADR-0013).
 4. **Approved hostile code.** If the developer approves a change set that contains malicious
    code, ProjectFence applies it. Highlights help, but review is the control (TH-13).
 5. **Allowed domains are exfiltration paths.** Every domain the user allows can receive data.
+   So can other hosts through the Anthropic API: its documentation describes requests that make Anthropic's servers
+   contact a remote MCP server, and the gateway cannot see inside a request (found in T7.5, not tested).
 6. **Read-only paths are protected at file level.** In a read-only folder, the agent cannot
    create, change or delete files. A new file matching a read-only file pattern in a writable
    folder is stopped only at apply time (TH-07).

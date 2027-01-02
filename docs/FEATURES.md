@@ -15,7 +15,7 @@ Status: Approved by the owner 2026-11-07 · Date: 2026-11-07 · Source: [PRD](PR
 that lands the feature.
 
 **Milestone:** see [ROADMAP.md](ROADMAP.md). Should features target 0.2.0 (D45), except F-16:
-it gets a spike in 0.2.0, and is built in 0.3.0 if that works (D67).
+the spike in 0.2.0 showed that it works for API keys, and it is built when a user asks for it (D74).
 
 Two KEEP items are not features: the runtime spike (K6) and the build order (K17). They are
 tracked in the roadmap and the task list.
@@ -47,7 +47,7 @@ feature.
 | ID | Feature | Status | Why it is next | Source |
 |---|---|---|---|---|
 | F-15 | Dummy replacements for excluded files (for example a `.env` built from `.env.example`) | Partial (T7.1, T7.2; the user docs come with T7.6) | Without it, tests that need `.env` cannot run in the sandbox (D21) | D21 |
-| F-16 | Credential proxy: keys are used without being visible inside the sandbox | Planned | Closes the "agent can read its own login" gap (NFR-SEC-007) | S1 |
+| F-16 | Credential proxy: an API key is used without being visible inside the sandbox | Planned (on request, ADR-0013) | Closes the "agent can read its own login" gap for API keys, not for subscription logins (NFR-SEC-007) | S1 |
 | F-17 | Live status view: changed files and blocked attempts while the session runs | Partial (T7.4; the user docs come with T7.6) | Makes the boundaries visible as they work | S2 |
 | F-18 | Policy option to end the session on a blocked network attempt | Partial (T7.3; the user docs come with T7.6) | Stricter mode for unattended sessions | S2 |
 

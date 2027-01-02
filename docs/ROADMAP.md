@@ -20,8 +20,7 @@ M0 Spike + proof of concept ──► M1 Foundation ──► M2 Policy + safe c
 | (none) | No release before the MVP (D45) | Private repository |
 | 0.1.0 | M0–M6: every Must feature F-01 – F-14. SC-1 and SC-2 met | **Public:** repository and package, after the name check (D15, D24) |
 | 0.2.0 | M7: Should features F-15, F-17 and F-18, and a spike for F-16 (D67) | Public |
-| 0.3.0 | F-16, if the spike shows that it works | Public |
-| Later | Could features F-19 – F-26, chosen by need | Public |
+| Later | F-16 for API keys, when a user asks for it (ADR-0013). Could features F-19 – F-26, chosen by need | Public |
 
 ---
 
@@ -147,7 +146,7 @@ output escaping and the resource tracker.
 - Replacements for excluded files, named in the policy (F-15).
 - A policy option that ends the session on a blocked network attempt (F-18).
 - `status`, a live view for a second terminal (F-17).
-- A spike for the credential proxy (F-16). It is built later, if the spike shows that it works.
+- A spike for the credential proxy (F-16). It works for API keys, and is built when a user asks for it (ADR-0013).
 
 **Exit criteria:**
 - A project's tests that need `.env` run in the sandbox, and the real `.env` never enters it.
