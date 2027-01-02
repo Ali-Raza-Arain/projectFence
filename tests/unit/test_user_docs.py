@@ -55,7 +55,7 @@ def test_the_readme_names_the_known_limits() -> None:
     # Covers: NFR-DOC-002
     limits = README.split("## What is not protected")[1].split("\n## ")[0]
     for limit in (
-        "Tests that need excluded files cannot run",
+        "Tests that need the real content of an excluded file cannot run",
         "no git history in the sandbox",
         "Shared kernel",
         "Untested platforms",
@@ -95,9 +95,17 @@ def test_the_exit_codes_and_defaults_in_the_guide_are_the_real_ones() -> None:
     example = re.findall(r"```yaml\n(.*?)```", GUIDE, re.DOTALL)[0]
     policy = parse(example.encode(), host_cpus=8, host_top="home")
     assert set(DEFAULT_EXCLUDE) < set(policy.exclude)  # the example keeps the defaults
-    assert policy.limits == Limits()
+    assert policy.limits == Limits() and not policy.end_on_block
+    assert policy.replacements == ((".env", ".env.example"),)
     for pattern in DEFAULT_EXCLUDE:
         assert f"`{pattern}`" in README, pattern
+
+
+def test_every_policy_in_the_guide_is_valid() -> None:
+    # Covers: NFR-DOC-001
+    examples = re.findall(r"```yaml\n(.*?)```", GUIDE, re.DOTALL)
+    policies = [parse(text.encode(), host_cpus=8, host_top="home") for text in examples]
+    assert len(policies) == 3 and any(policy.end_on_block for policy in policies)
 
 
 def _anchor(heading: str) -> str:

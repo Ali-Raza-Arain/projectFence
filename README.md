@@ -93,7 +93,8 @@ projectfence check     # is the machine ready, and which files stay out?
 projectfence run       # opens Claude Code on a copy; /exit ends the session
 ```
 
-The first time, Claude Code asks you to log in inside the sandbox. At the end, `run` prints the next
+The first time, Claude Code asks you to log in inside the sandbox. While it works, `projectfence status` in a second
+terminal shows what has changed and what was blocked (from 0.2.0). At the end, `run` prints the next
 commands:
 
 ```bash
@@ -142,7 +143,7 @@ The ones to know first:
 - **Code sent to the Anthropic API.** The agent sends project content to the model. That is how it works.
 - **The agent can read its own login.** A compromised Claude Code could send it out through an allowed domain.
 - **Approved hostile code.** A harmful change you approve is applied. Review highlights risky files; you decide.
-- **Allowed domains are exfiltration paths.** Any domain you allow can receive your code.
+- **Allowed domains are exfiltration paths.** Any domain you allow can receive your code. The Anthropic API may pass data on too.
 - **Secrets the policy does not name.** They are copied like any other file. `projectfence check` lists what stays out.
 
 Also true:
@@ -156,7 +157,8 @@ Also true:
 
 Limits you will notice:
 
-- **Tests that need excluded files cannot run** in the sandbox.
+- **Tests that need the real content of an excluded file cannot run** in the sandbox. If they only need the file to be
+  there, the policy can name [a stand-in](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md#a-stand-in-for-an-excluded-file), such as `.env.example` for `.env` (from 0.2.0).
 - **There is no git history in the sandbox.** The agent starts from one fresh commit.
 - **Untested platforms:** anything but Ubuntu 24.04 on x86_64.
 

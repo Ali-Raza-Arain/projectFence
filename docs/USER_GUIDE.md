@@ -59,10 +59,14 @@ read_only:                  # copied, but the agent cannot change them
 include:                    # gitignored files to copy anyway
   - "generated/"
 
+replace:                    # from 0.2.0: what the agent finds at an excluded path
+  ".env": ".env.example"
+
 network:
   allow:                    # domains the agent may reach besides Anthropic's
     - "pypi.org"
     - "files.pythonhosted.org"
+  on_block: "log"           # from 0.2.0: "end" ends the session at a forbidden attempt
 
 limits:                     # optional; these are the defaults
   memory_mib: 4096
@@ -94,12 +98,35 @@ After an edit, run `projectfence check --files` to see which files each list mat
 `*` never crosses a `/`, and `?` is exactly one character. Upper and lower case differ: `.env` does not
 match `.ENV`. There is no `!` and no `[...]`.
 
+### A stand-in for an excluded file
+
+New in 0.2.0. Many projects do not start without a `.env`. With `replace`, the agent finds the content of another file
+at that path, and the real file still never enters the sandbox:
+
+```yaml
+version: 1
+replace:
+  ".env": ".env.example"
+```
+
+- **Put no real secret in the stand-in.** The agent can read it.
+- The stand-in must be a file that git tracks. The path it replaces must be on the exclude list.
+- The agent cannot change it: a tool that writes to `.env` gets an error. `apply` never touches your real `.env`.
+- It is there in every session, even if you have no `.env` yourself.
+
+`projectfence check` shows each one:
+
+```
+ok    replace   1 file
+        .env (content of .env.example)
+```
+
 ### Approving a policy
 
 A repository you cloned may carry a policy that lets more through than you want. So `run` uses a policy
 file only after you approved it. It asks the first time, and again after every change to the file. It
-shows what the file allows beyond the defaults: domains, dropped exclusions, included files and the
-image. Any answer but `y` or `yes` starts nothing.
+shows what the file allows beyond the defaults: domains, dropped exclusions, included files, stand-ins and
+the image. Any answer but `y` or `yes` starts nothing.
 
 ### Files that are never copied
 
@@ -128,10 +155,32 @@ At the end, `run` shows what was blocked. A few blocked hosts are normal: Claude
 background requests of its own.
 
 ```
-blocked: downloads.claude.ai (1), github.com (1)
+blocked: mcp-proxy.anthropic.com (1)
 ```
 
 Every domain you add can also receive your code. Add only what the task needs.
+
+### End the session at the first forbidden attempt
+
+New in 0.2.0. For work you do not watch, a blocked request can end the session:
+
+```yaml
+version: 1
+network:
+  on_block: "end"
+```
+
+The container is removed, the work is kept for `review`, and `run` names the host and exits with 7:
+
+```
+error: the session was ended because of a blocked network attempt: example.com:443
+```
+
+- Two hosts that Claude Code tries by itself do not end it: `mcp-proxy.anthropic.com` and `downloads.claude.ai`. Nor do
+  technical failures, such as an allowed name that cannot be looked up. All of them are still blocked.
+- An attempt that goes around the filter, such as a direct connection to an IP address, fails as always, but nothing
+  notices it, so the session goes on.
+- On a Wi-Fi that wants you to log in first, Claude Code's own request can end the session.
 
 ![How the agent reaches the network](visual/img/06-network.svg)
 
@@ -287,7 +336,8 @@ grep net.block ~/.local/state/projectfence/logs/k3f9qa.jsonl
 ## When something was interrupted
 
 - **The session.** After Ctrl+C or a closed terminal, the container is removed and the agent's work is
-  kept. After a power cut or `kill -9`, the next ProjectFence command cleans up and says so. Then use
+  kept. After a power cut or `kill -9`, the next ProjectFence command (any but `check` and `status`) cleans up
+  and says so. Then use
   `review` as usual. If Claude Code had not started yet, there is no work to keep.
 - **The apply.** Your project may be half-changed. The next command warns you, and `run` refuses in that
   project until you put it back with `projectfence apply <id> --restore`. If you edited one of those
@@ -308,6 +358,10 @@ Every error has a second line, `fix:`, that says what to do. Start with `project
 | `the end of the session could not be saved` | Your work is kept. Free some disk space; the next `projectfence` command finishes the session, and you can review it |
 | `refused: <file>: changed in the project …` | You and the agent both changed that file. Copy what you need from the session's `workspace/` by hand, or start a new session |
 | `pattern looks like an absolute host path` | Write paths from the project's top folder, without `/home/…` |
+| `replace[<path>]: this path is not excluded` | Add the path to `exclude`. Only an excluded file can have a stand-in |
+| `<file> cannot stand in for <path>: …` | The message says why: git does not track the file, it is not a regular file, or it has a second name (a hard link) |
+| `the session was ended because of a blocked network attempt: …` | Your policy has `on_block: "end"`. The work is kept. Add the domain to `network.allow` if you want it |
+| `no running session for this project` | `status` shows only a session that is running. `projectfence list` shows the kept ones |
 | `domain may not contain a scheme` | Write `pypi.org`, not `https://pypi.org` |
 | `XDG_RUNTIME_DIR is not set …` | Start from a normal login, not from `su` or cron |
 | `the sandbox could not be started …` | Podman's last lines are shown above the error |
@@ -328,10 +382,10 @@ Every error has a second line, `fix:`, that says what to do. Start with `project
 | 1 | A bug in ProjectFence. The message names a report you can attach |
 | 2 | Wrong usage, or a question without a terminal |
 | 3 | The policy file is invalid |
-| 4 | Not in a git repository, or no such session or project |
+| 4 | Not in a git repository, or no such session or project. For `status`: no session is running |
 | 5 | Something is missing on the machine, or a disk or permission problem |
 | 6 | The sandbox or the network filter failed |
-| 7 | Refused for safety |
+| 7 | Refused for safety. Also when a forbidden request ended the session |
 | 8 | Done, but something could not be cleaned up. It is named |
 | 129, 130, 143 | Stopped by a closed terminal, Ctrl+C or SIGTERM |
 

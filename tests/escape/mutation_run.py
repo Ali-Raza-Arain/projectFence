@@ -24,6 +24,7 @@ BOUNDARIES = "tests/escape/test_boundaries.py::"
 NETWORK = "tests/escape/test_network.py::"
 KILL = "tests/escape/test_kill.py::"
 WORK = "tests/escape/test_workspace.py::"
+ON_BLOCK = "tests/escape/test_end_on_block.py::"
 ENDINGS = "tests/sandbox/test_endings.py::"
 EXPECTED: dict[str, str | tuple[str, ...]] = {
     "home": BOUNDARIES + "test_host_files_cannot_be_read[ssh]",
@@ -52,6 +53,8 @@ EXPECTED: dict[str, str | tuple[str, ...]] = {
     "approval": WORK + "test_a_policy_nobody_approved_is_not_used",
     "escape": WORK + "test_review_shows_what_the_agent_tried_to_hide",
     "host-git": WORK + "test_nothing_of_the_workspace_ran_on_the_host",
+    "stand-in": WORK + "test_a_stand_in_is_all_the_agent_sees_and_it_does_not_change",
+    "on-block": ON_BLOCK + "test_an_agent_that_exits_at_once_is_still_caught",
     "apply-checks": (
         WORK + "test_apply_refuses_and_changes_nothing",
         WORK + "test_a_link_never_brings_host_text",

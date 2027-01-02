@@ -171,6 +171,7 @@ footer{max-width:1240px;margin:0 auto;padding:24px 20px 48px;font-size:14px;opac
 <li>Read-only paths are copied, but mounted read-only in the sandbox.</li>
 </ul></div>
 <div><h3>How the copy is done</h3><ul>
+<li>The policy can name a stand-in for an excluded file (<code>replace</code>), such as <code>.env.example</code> for <code>.env</code>. The sandbox gets that content, read-only. The real file stays behind.</li>
 <li>Links are never followed. A symlink is copied only if it stays inside the project and its target is not excluded.</li>
 <li>A hardlink to an excluded file (such as a second name of <code>.env</code>) is not copied.</li>
 <li>If the project changes during the copy, the copy stops and the session folder is removed.</li>
@@ -197,7 +198,7 @@ footer{max-width:1240px;margin:0 auto;padding:24px 20px 48px;font-size:14px;opac
 <li>Refused: IP addresses, any port except 443, and names that resolve to private, loopback, link-local, CGNAT, multicast or reserved addresses (IPv6 forms too).</li>
 <li>Each name is resolved once, and the proxy connects only to the checked address, so DNS cannot switch it.</li>
 <li>Only <code>CONNECT</code> is accepted. The gateway never decrypts TLS; it sees host names and byte counts only.</li>
-<li>A block does not end the session. Every decision goes to the audit log.</li>
+<li>A block does not end the session, unless the policy says <code>on_block: "end"</code>. Every decision goes to the audit log.</li>
 </ul></div>
 </div>
 <p class="src">Source: <a href="../architecture/ARCHITECTURE.md">ARCHITECTURE § 6</a>, ADR-0006 and ADR-0011.</p>
@@ -308,6 +309,7 @@ footer{max-width:1240px;margin:0 auto;padding:24px 20px 48px;font-size:14px;opac
 <tr><td><code>update</code></td><td>Copies a pinned Claude Code binary and builds the default image.</td></tr>
 <tr><td><code>check [--files]</code></td><td>Checks prerequisites; <code>--files</code> lists what would be copied. Changes nothing.</td></tr>
 <tr><td><code>run [--api-key-env]</code></td><td>Runs one session (pictures 2, 4, 6, 9).</td></tr>
+<tr><td><code>status</code></td><td>Shows, from a second terminal, what the running session has changed and what was blocked. Only reads.</td></tr>
 <tr><td><code>list [--all]</code></td><td>Lists sessions.</td></tr>
 <tr><td><code>review [id] [--stat]</code></td><td>Shows the change set (picture 8).</td></tr>
 <tr><td><code>apply [id] [--restore]</code></td><td>Applies after the gates (picture 11), or restores a backup.</td></tr>

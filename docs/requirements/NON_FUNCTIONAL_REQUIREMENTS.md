@@ -71,4 +71,4 @@ test; the spike confirms or adjusts it.
 | ID | Level | Requirement | How it is checked | Source |
 |---|---|---|---|---|
 | NFR-DOC-001 | MUST | The README and the docs describe only implemented behavior. Planned work is marked as planned | Release checklist | PRD § 14 |
-| NFR-DOC-002 | MUST | Known limits are documented:<br>• tests that need excluded files cannot run (D21)<br>• no git history in the sandbox (D27)<br>• the shared kernel<br>• untested platforms | Release checklist | D21, D27, NFR-SEC-007 |
+| NFR-DOC-002 | MUST | Known limits are documented:<br>• tests that need the real content of excluded files cannot run; a stand-in can be named (D21, D68)<br>• no git history in the sandbox (D27)<br>• the shared kernel<br>• untested platforms | Release checklist | D21, D27, NFR-SEC-007 |

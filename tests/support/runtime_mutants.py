@@ -17,7 +17,7 @@ from projectfence.changes import diff
 from projectfence.cli import apply_command, review_command
 from projectfence.policy import approval
 from projectfence.sandbox import podman
-from projectfence.sessions import recovery
+from projectfence.sessions import network, recovery
 from projectfence.sessions import run as run_mod
 
 VARIABLE = "PROJECTFENCE_TEST_MUTANT"
@@ -60,6 +60,8 @@ OTHER = frozenset(
         "escape",
         "apply-checks",
         "host-git",
+        "stand-in",
+        "on-block",
     }
 )
 
@@ -179,6 +181,19 @@ def _install_on_the_host(name: str, host: Host, set_attr: Callable[[Any, str, An
         set_attr(diff, "escape_untrusted", lambda text, **kwargs: text)
     elif name == "apply-checks":
         set_attr(apply_command, "problems", lambda *args: ())
+    elif name == "stand-in":  # the real file at the excluded path, not the one that stands in
+        real_policy = run_mod.load
+
+        def load(root: Path) -> Any:
+            policy = real_policy(root)
+            if not policy.replacements:
+                raise AssertionError("the mutant found no replacement")
+            return replace(policy, replacements=tuple((p, p) for p, _ in policy.replacements))
+
+        set_attr(run_mod, "load", load)
+        set_attr(run_mod, "require_stand_ins", lambda project, policy: None)
+    elif name == "on-block":
+        set_attr(network.Tripwire, "trip", lambda self, host, port: None)
     elif name == "host-git":
         real_change_set = review_command.change_set
 

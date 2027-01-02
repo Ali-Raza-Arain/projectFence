@@ -808,7 +808,7 @@ requirement IDs, in the same change as its tests.
 - **Acceptance:** a proposed ADR with the evidence, and an owner decision: build F-16 in 0.3.0, change
   it, or drop it.
 
-### [ ] T7.6 🧪 User docs and escape suite for 0.2.0
+### [x] T7.6 🧪 User docs and escape suite for 0.2.0
 - **Depends:** T7.1 – T7.5 · **Covers:** NFR-DOC-001, NFR-DOC-002, NFR-SEC-007
 - **Files:** `README.md`, `docs/USER_GUIDE.md`, `tests/escape/`, `docs/visual/`, tests
 - **Do:** describe `replace`, the network option and `status`. Change the limit "tests that need excluded files
