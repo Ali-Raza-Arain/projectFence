@@ -37,6 +37,7 @@ from projectfence.system.files import open_regular
 
 FILE_NAME = ".projectfence.yaml"
 MAX_BYTES = 64 * 1024
+ON_BLOCK = ("end", "log")  # network.on_block; "log" is the default
 DEFAULT_EXCLUDE = (".env", ".env.*", "*.pem", "*.key", "secrets/")
 
 _STR = "tag:yaml.org,2002:str"
@@ -73,6 +74,7 @@ class Policy:
     allow: tuple[str, ...] = ()  # network.allow
     limits: Limits = field(default_factory=Limits)
     image: str | None = None
+    end_on_block: bool = False  # network.on_block: "end" (D70)
     # ``replace``: (excluded path, the file that stands in for it), in the order of the file (D68).
     replacements: tuple[tuple[str, str], ...] = ()
     source: str = "defaults"  # "file" or "defaults" (the audit event policy.loaded)
@@ -272,6 +274,7 @@ def _check(
     whole_limits: dict[str, int] = {}
     cpus: list[float] = []
     image: list[str] = []
+    on_block: list[str] = []
     version: list[int] = []
     replaced: list[tuple[str, str, yaml.Node]] = []
 
@@ -323,6 +326,15 @@ def _check(
             return
         image.append(node.value)
 
+    def check_on_block(node: yaml.Node, path: str) -> None:
+        if not checker.plain(node, path):
+            return
+        if not isinstance(node, yaml.ScalarNode) or node.tag != _STR or node.value not in ON_BLOCK:
+            fix = "'end' ends the session at a blocked attempt, 'log' only logs it"
+            checker.problem(path, "expected 'end' or 'log'", fix, node)
+            return
+        on_block.append(node.value)
+
     def section(
         keys: dict[str, Callable[[yaml.Node, str], None]],
     ) -> Callable[[yaml.Node, str], None]:
@@ -346,7 +358,7 @@ def _check(
         "read_only": pattern_list("read_only"),
         "include": pattern_list("include"),
         "replace": lambda node, path: checker.path_map(node, path, replaced),
-        "network": section({"allow": domain_list}),
+        "network": section({"allow": domain_list, "on_block": check_on_block}),
         "limits": section(
             {
                 "memory_mib": limit("memory_mib", 512, True),
@@ -379,6 +391,7 @@ def _check(
             pids=whole_limits.get("pids", Limits.pids),
         ),
         image=image[0] if image else None,
+        end_on_block=on_block == ["end"],
         replacements=tuple((name, source) for name, source, _ in replaced),
         source="file",
         version=version[0],

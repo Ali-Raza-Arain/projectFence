@@ -43,3 +43,11 @@ def test_refuses_strings_and_missing_programs() -> None:
         run_attached("podman start x")
     with pytest.raises(ProjectFenceError):
         run_attached(["pf-no-such-program-xyz"])
+
+
+def test_ended_waits_no_longer_than_asked() -> None:
+    # Covers: FR-NET-009 (helper)
+    attached = run_attached([sys.executable, "-I", "-c", "import time; time.sleep(30)"])
+    assert not attached.ended() and not attached.ended(0.05)
+    attached.kill()
+    assert attached.ended()

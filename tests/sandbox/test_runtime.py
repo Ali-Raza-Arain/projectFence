@@ -39,6 +39,7 @@ ALLOWED_ENV = {
     "HTTP_PROXY",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
     "DISABLE_AUTOUPDATER",
+    "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL",
     "PATH",
     "HOSTNAME",
     "container",
@@ -216,6 +217,7 @@ def test_environment_is_only_the_listed_variables(live: tuple[podman.Spec, podma
     assert names <= ALLOWED_ENV, names - ALLOWED_ENV
     assert "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1" in environ
     assert "DISABLE_AUTOUPDATER=1" in environ
+    assert "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1" in environ
 
 
 def test_limits_from_the_policy(live: tuple[podman.Spec, podman.Sandbox]) -> None:

@@ -137,6 +137,15 @@ def test_image_references_that_are_valid(image: str) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("network", "ends"), [("{}", False), ("{on_block: log}", False), ('{on_block: "end"}', True)]
+)
+def test_on_block_is_off_unless_it_says_end(network: str, ends: bool) -> None:
+    # Covers: FR-NET-009, FR-NET-006 (part)
+    policy = parse(f"version: 1\nnetwork: {network}\n", host_cpus=4, host_top=None)
+    assert policy.end_on_block is ends and Policy().end_on_block is False
+
+
 # --- one row per validation rule (§ 1, § 2, § 7, § 8) -------------------------------------------
 
 RULES = [
@@ -172,6 +181,9 @@ RULES = [
     ("cpus-too-many", "version: 1\nlimits: {cpus: 99}\n", "limits.cpus", "at most 4", 2),
     ("cpus-nan", "version: 1\nlimits: {cpus: .nan}\n", "limits.cpus", "more than 0", 2),
     ("cpus-text", "version: 1\nlimits: {cpus: '2'}\n", "limits.cpus", "expected a number", 2),
+    ("on-block-other", "version: 1\nnetwork: {on_block: stop}\n", "network.on_block", "'end'", 2),
+    ("on-block-bool", "version: 1\nnetwork: {on_block: yes}\n", "network.on_block", "'end'", 2),
+    ("on-block-list", "version: 1\nnetwork: {on_block: [end]}\n", "network.on_block", "'end'", 2),
     ("limits-list", "version: 1\nlimits: [1]\n", "limits", "expected a mapping", 2),
     ("tag-mapping", "version: 1\nlimits: !foo {pids: 64}\n", "limits", "expected a mapping", 2),
     ("image-option", "version: 1\nsandbox: {image: --privileged}\n", "sandbox.image", "image", 2),

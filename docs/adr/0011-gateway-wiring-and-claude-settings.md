@@ -60,6 +60,8 @@ still refuses IP literals, and names that resolve to loopback, private or link-l
 **Claude Code settings:** in every session, set:
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1` (no updater download of
   about 108 MB, no telemetry);
+- `CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1` (added 2027-01-02, D72: without it every start
+  asks for `github.com`, which is blocked);
 - `CLAUDE_CONFIG_DIR` pointing at the per-project config folder (D57);
 - `HOME` on a tmpfs.
 

@@ -767,7 +767,7 @@ requirement IDs, in the same change as its tests.
   - the agent cannot change, delete or rename the replacement, and `apply` never writes to its path;
   - a session with a replacement and other changes applies as usual.
 
-### [ ] T7.3 🧪 End the session on a blocked attempt
+### [x] T7.3 🧪 End the session on a blocked attempt
 - **Depends:** T6.6 · **Covers:** F-18, FR-NET-005, FR-NET-006, FR-SES-003, FR-SES-005, TH-09
 - **Files:** `src/projectfence/policy/`, `src/projectfence/gateway/`, `src/projectfence/sessions/`, POLICY_SPEC,
   CLI_SPEC, SESSION_SPEC, FR-NET-006, tests

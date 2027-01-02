@@ -95,7 +95,7 @@ EVENTS: dict[str, dict[str, FieldType]] = {
         "bytes_down": "count",
         "seconds": "number",
     },
-    "sandbox.ended": {"how": frozenset({"exit", "signal", "error"}), "code": "int"},
+    "sandbox.ended": {"how": frozenset({"exit", "signal", "error", "blocked"}), "code": "int"},
     "changes.summary": dict.fromkeys(_COUNTS, "count"),
     "apply.refused": {"reasons": "reasons"},
     "apply.done": {"files": "count"},

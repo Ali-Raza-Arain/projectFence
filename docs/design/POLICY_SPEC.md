@@ -46,6 +46,7 @@ network:
   allow:                    # domains reachable besides the Anthropic API (FR-NET-003)
     - "pypi.org"
     - "files.pythonhosted.org"
+  on_block: "end"           # end the session at a forbidden attempt (§ 6.1, D70); default "log"
 
 limits:                     # optional (FR-SBX-006)
   memory_mib: 4096
@@ -64,6 +65,7 @@ sandbox:                    # optional (FR-SBX-014)
 | `include` | list of patterns | no | `[]` |
 | `replace` | mapping of paths: an excluded path to the file that stands in for it (§ 5.1) | no | none |
 | `network.allow` | list of domain names | no | `[]` |
+| `network.on_block` | `"log"` or `"end"` | no | `"log"`: a blocked attempt is logged and the session goes on (§ 6.1) |
 | `limits.memory_mib` | integer ≥ 512 | no | 4096 (D58) |
 | `limits.cpus` | number > 0, at most the host's CPU count | no | 2 (D58) |
 | `limits.pids` | integer ≥ 64 | no | 1024 (D58) |
@@ -194,6 +196,25 @@ never read.
     `-`, and does not start or end with `-`; the whole name has at most 253 characters;
   - non-ASCII names. Write an international name in its ASCII form (`xn--…`).
 - **Normalization:** names are lowercased, and a trailing dot is removed.
+
+### 6.1 Ending the session (`network.on_block`, D70, since 0.2.0)
+
+With `on_block: "end"`, the first attempt to reach something that is not allowed ends the session. The
+sandbox is removed, the work is kept for review, and `run` names the host and exits with 7.
+
+- **It ends the session:** a domain that is not allowed, an IP address, a port other than 443, a name that
+  resolves to a non-public address, an invalid name, plain HTTP, and a malformed request.
+- **It does not,** because these are technical failures (owner decision 2027-01-02): an allowed name that does
+  not resolve, more than 64 tunnels at once, and a request that does not arrive in time.
+- **Nor do two hosts that Claude Code tries by itself:** `mcp-proxy.anthropic.com` and `downloads.claude.ai`, by
+  exact name and on port 443.
+- All of these are still blocked, logged and counted.
+- **What it does not see:** an attempt that does not use the proxy, such as a direct connection to an IP
+  address or a DNS query. The sandbox has no route for it, so it fails, but it reaches nothing that could
+  report it (ADR-0011).
+- The agent can still act in the moment between the attempt and the end of the sandbox.
+- On a network whose DNS gives private addresses for every name, such as a login page of a public Wi-Fi,
+  Claude Code's own request counts as a forbidden attempt.
 
 ## 7. Validation messages (FR-POL-005)
 

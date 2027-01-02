@@ -59,6 +59,9 @@ class Ui(Protocol):
 
     def line(self, text: str) -> None: ...
 
+    def restore_terminal(self) -> None:
+        """Claude Code did not end cleanly, so it may have left the terminal in its own modes."""
+
 
 @dataclass(frozen=True)
 class Ended:
@@ -70,6 +73,8 @@ class Ended:
     claude_code: int
     log: Path
     empty: bool = False  # nothing to review or apply, and nothing apply would refuse
+    # The host (raw) and port of the attempt that ended the session (network.on_block), if one did.
+    forbidden: tuple[str, int] | None = None
 
 
 class Declined(Exception):
@@ -164,7 +169,10 @@ def run_session(
         create_repositories(session_dir)
 
         # 7: the gateway.
-        gateway = network.start(environ, session_id, policy.allow, audit.write, tracker=tracker)
+        tripwire = network.Tripwire() if policy.end_on_block else None
+        gateway = network.start(
+            environ, session_id, policy.allow, audit.write, tripwire=tripwire, tracker=tracker
+        )
 
         # 8: the sandbox.
         spec = podman.Spec(
@@ -207,6 +215,7 @@ def run_session(
                 raise failure from None
         else:  # the agent was about to start, or just had
             audit.try_write("sandbox.ended", how=_how(exc), code=-1)
+            ui.restore_terminal()
         raise
 
     # 9 and 10: wait, then tear down in order, whatever happens.
@@ -214,8 +223,12 @@ def run_session(
     how = "exit"
     changed = -1
     unsaved: str | None = None
+    forbidden: tuple[str, int] | None = None
     try:
-        code = podman.wait(sandbox)
+        if tripwire is None:
+            code = podman.wait(sandbox)
+        else:
+            code = podman.wait_or_end(sandbox, tripwire.event)
     except BaseException as exc:
         how = _how(exc)
         raise
@@ -224,6 +237,11 @@ def run_session(
             podman.stop(sandbox)
             gateway.stop()
         finally:
+            # Looked at only now that the agent is gone: one that exits right after a forbidden
+            # attempt ends the same way as one that is killed.
+            if how == "exit" and tripwire is not None:
+                forbidden = tripwire.first
+                how = "exit" if forbidden is None else "blocked"
             logged = audit.try_write("sandbox.ended", how=how, code=code)
             built = _safe_changes(session_dir, root)
             changed = -1 if built is None else len(built.changes)
@@ -234,6 +252,8 @@ def run_session(
                 unsaved = _reason(exc)
             if built is not None:
                 logged = audit.try_write("changes.summary", **built.counts()) and logged
+            if code != 0:  # killed, crashed or interrupted: before anything else is printed
+                ui.restore_terminal()
     if unsaved is not None:  # nothing is lost, so not an error (owner decision 2026-12-21)
         ui.line(
             f"warning: the end of the session could not be saved ({unsaved}); free some space,"
@@ -248,6 +268,7 @@ def run_session(
         code,
         log_path(session_id, environ),
         empty=built is not None and not built.changes and not built.refusals,
+        forbidden=forbidden,
     )
 
 
@@ -346,6 +367,8 @@ def _announce(
         f"Claude Code {_one(version)} · excluded {_plural(excluded, 'file')}{replaced_text}"
         f" · read-only {_plural(read_only, 'path')} · allowed domains: {_one(_domains(policy))}"
     )
+    if policy.end_on_block:
+        ui.line("a blocked network attempt ends this session (network.on_block)")
     for warning in plan.warnings():
         ui.line(f"warning: {_one(warning.text)}")
 

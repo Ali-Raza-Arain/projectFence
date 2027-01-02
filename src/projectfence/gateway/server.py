@@ -15,6 +15,10 @@
   ``net.closed`` with byte counts when it ends, ``net.block`` with a reason. Never contents.
   Host text that is not a valid name is escaped and cut to 255 characters. If the audit write for
   an allowed tunnel fails, the tunnel is refused: no unlogged traffic.
+- **Forbidden attempts** (D70, FR-NET-009): ``on_forbidden`` is called, after the log entry, for
+  each attempt to reach something that is not allowed. It is not called for a technical failure
+  (an allowed name that does not resolve, too many tunnels, a request that never arrives), nor for
+  the hosts Claude Code itself tries (``EXPECTED``), which are blocked all the same.
 - **Lifetime:** ``Gateway.start`` registers its teardown with the tracker before it creates the
   folder (golden rule 7), runs the server in its own thread, and returns once it listens, or
   raises exit 5 (FR-NET-008). ``stop`` is safe to repeat.
@@ -55,6 +59,10 @@ READY_TIMEOUT = 10.0  # seconds for the gateway to listen before the session giv
 type Streams = tuple[asyncio.StreamReader, asyncio.StreamWriter]
 type Connector = Callable[[str, int], Awaitable[Streams]]
 type Audit = Callable[..., None]  # AuditLog.write(event, **fields)
+type OnForbidden = Callable[[str, int], None]  # the host (raw, as in ``blocked``) and the port
+
+# Claude Code tries these itself (ADR-0011): blocked, but no sign of a hostile agent. Exact names.
+EXPECTED = frozenset({"mcp-proxy.anthropic.com", "downloads.claude.ai"})
 
 _REASONS = {  # SESSION_SPEC § 6.2
     Reason.PORT: "port",
@@ -170,6 +178,7 @@ class Gateway:
         resolver: Resolver,
         connector: Connector,
         limits: Limits,
+        on_forbidden: OnForbidden | None = None,
     ) -> None:
         self.path = path
         self._allowlist = allowlist
@@ -177,6 +186,7 @@ class Gateway:
         self._resolver = resolver
         self._connector = connector
         self._limits = limits
+        self._on_forbidden = on_forbidden
         self._executor = concurrent.futures.ThreadPoolExecutor(thread_name_prefix="gw-dns")
         self._thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -200,10 +210,11 @@ class Gateway:
         resolver: Resolver = default_resolver,
         connector: Connector = open_tcp,
         limits: Limits | None = None,
+        on_forbidden: OnForbidden | None = None,
         tracker: Tracker = TRACKER,
     ) -> "Gateway":
         path = socket_path(environ, session)
-        gateway = cls(path, allowlist, audit, resolver, connector, limits or Limits())
+        gateway = cls(path, allowlist, audit, resolver, connector, limits or Limits(), on_forbidden)
         handle = tracker.register(f"gateway {path}", gateway.stop)
         try:
             with private_dir(path.parent.parent.parent, APP, session):
@@ -280,9 +291,17 @@ class Gateway:
         with self._blocked_lock:
             return self._blocked_other
 
-    def _block(self, host_text: str, port: int, reason: str, decision: Decision | None) -> None:
-        key = decision.host if decision is not None and decision.host else host_text
-        key = key[:MAX_HOST_TEXT]
+    def _block(
+        self,
+        host_text: str,
+        port: int,
+        reason: str,
+        decision: Decision | None,
+        *,
+        technical: bool = False,
+    ) -> None:
+        name = decision.host if decision is not None and decision.host else host_text
+        key = name = name[:MAX_HOST_TEXT]
         with self._blocked_lock:
             if key in self._blocked or len(self._blocked) < MAX_BLOCKED_HOSTS:
                 self._blocked[key] += 1
@@ -296,13 +315,16 @@ class Gateway:
             fields = {key: text}
         with contextlib.suppress(Exception):  # a failed block log never lets traffic through
             self._audit("net.block", port=port, reason=reason, **fields)
+        expected = reason == "not_allowed" and name in EXPECTED
+        if self._on_forbidden is not None and not technical and not expected:
+            self._on_forbidden(name, port)
 
     async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         limits = self._limits
         try:
             head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), limits.head_timeout)
         except TimeoutError:
-            self._block("", 0, "bad_request", None)
+            self._block("", 0, "bad_request", None, technical=True)
             writer.write(_response(408, "Request Timeout"))
             return
         except (asyncio.LimitOverrunError, ValueError):
@@ -317,11 +339,12 @@ class Gateway:
             return
         decision = await self._decide(host_text, port)
         if decision.reason is not None:
-            self._block(host_text, port, _REASONS[decision.reason], decision)
+            technical = decision.reason is Reason.UNRESOLVED
+            self._block(host_text, port, _REASONS[decision.reason], decision, technical=technical)
             writer.write(_response(403, "Forbidden"))
             return
         if self._tunnels >= limits.max_tunnels:
-            self._block(host_text, port, "too_many", decision)
+            self._block(host_text, port, "too_many", decision, technical=True)
             writer.write(_response(503, "Service Unavailable"))
             return
         try:

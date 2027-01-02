@@ -5,6 +5,8 @@ import errno
 import json
 import os
 import signal
+import socket
+import threading
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -38,6 +40,7 @@ class FakeUi:
     approve_answer: bool = True
     lines: list[str] = field(default_factory=list)
     failed: list[Check] = field(default_factory=list)
+    restored: int = 0
 
     def checks_failed(self, rows: Sequence[Check]) -> None:
         self.failed.extend(rows)
@@ -47,6 +50,9 @@ class FakeUi:
 
     def line(self, text: str) -> None:
         self.lines.append(text)
+
+    def restore_terminal(self) -> None:
+        self.restored += 1
 
 
 @dataclass
@@ -244,6 +250,136 @@ def test_a_bad_stand_in_stops_the_session_before_anything_is_created(
         start(project, environ, fake, FakeUi())
     assert caught.value.category is Category.POLICY
     assert fake.specs == [] and records.session_ids(environ) == []
+
+
+END = 'version: 1\nnetwork: {on_block: "end"}\n'
+
+
+def _attempt(environ: dict[str, str], session_id: str, target: str) -> None:
+    """What the agent's request looks like to the session's real gateway."""
+    path = Path(environ["XDG_RUNTIME_DIR"]) / "projectfence" / session_id / "gw.sock"
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(5)
+        sock.connect(str(path))
+        sock.sendall(f"CONNECT {target} HTTP/1.1\r\n\r\n".encode())
+        assert sock.recv(100).startswith(b"HTTP/1.1 403")
+
+
+@pytest.mark.parametrize("exits_by_itself", [False, True])
+def test_a_blocked_attempt_ends_the_session(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    exits_by_itself: bool,
+) -> None:
+    # Covers: FR-NET-009, FR-SES-003 (part), FR-SES-005, FR-AUD-001 (part), TH-09 (part)
+    (project / ".projectfence.yaml").write_text(END)
+
+    def wait_or_end(sandbox: object, ending: threading.Event) -> int:
+        _attempt(environ, fake.specs[0].session_id, "evil.example:443")
+        if exits_by_itself:  # before ProjectFence could look
+            return 0
+        assert ending.wait(5)
+        return -1
+
+    monkeypatch.setattr(podman, "wait_or_end", wait_or_end)
+    ui = FakeUi()
+    ended = start(project, environ, fake, ui)
+    assert ended.forbidden == ("evil.example", 443)
+    assert ui.restored == (0 if exits_by_itself else 1)  # a killed agent leaves its modes on
+    assert "a blocked network attempt ends this session (network.on_block)" in ui.lines
+    assert fake.stopped == 1 and ended.changed_files == 2
+    workspace = records.sessions_folder(environ) / ended.session_id / "workspace"
+    assert (workspace / "new.txt").exists()  # the work is kept
+    assert records.read(environ, ended.session_id).state is State.ENDED
+    logged = events(environ, ended.session_id)
+    names = [event["event"] for event in logged]
+    assert names.index("net.block") < names.index("sandbox.ended")
+    assert next(e for e in logged if e["event"] == "sandbox.ended")["how"] == "blocked"
+    assert "Claude Code exit" not in end_lines(ended)[0]
+
+
+@pytest.mark.parametrize("target", ["mcp-proxy.anthropic.com:443", ""])
+def test_with_the_option_other_sessions_end_as_usual(
+    project: Path,
+    environ: dict[str, str],
+    fake: FakeSandbox,
+    monkeypatch: pytest.MonkeyPatch,
+    target: str,
+) -> None:
+    # Covers: FR-NET-009, FR-NET-007 (part)
+    (project / ".projectfence.yaml").write_text(END)
+
+    def wait_or_end(sandbox: object, ending: threading.Event) -> int:
+        if target:
+            _attempt(environ, fake.specs[0].session_id, target)
+        return 3
+
+    monkeypatch.setattr(podman, "wait_or_end", wait_or_end)
+    ended = start(project, environ, fake, FakeUi())
+    assert ended.forbidden is None and ended.claude_code == 3
+    assert ended.blocked.total == (1 if target else 0)
+    logged = events(environ, ended.session_id)
+    assert next(e for e in logged if e["event"] == "sandbox.ended")["how"] == "exit"
+
+
+def test_without_the_option_a_blocked_attempt_ends_nothing(
+    project: Path, environ: dict[str, str], fake: FakeSandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-NET-006
+    def wait(sandbox: object) -> int:
+        _attempt(environ, fake.specs[0].session_id, "evil.example:443")
+        return 0
+
+    monkeypatch.setattr(podman, "wait", wait)
+    ui = FakeUi()
+    ended = start(project, environ, fake, ui)
+    assert ended.forbidden is None and ended.blocked.total == 1
+    assert not any("on_block" in line for line in ui.lines)
+
+
+def test_a_signal_wins_over_a_blocked_attempt(
+    project: Path, environ: dict[str, str], fake: FakeSandbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Covers: FR-NET-009 (part), FR-SES-003 (part)
+    (project / ".projectfence.yaml").write_text(END)
+
+    def wait_or_end(sandbox: object, ending: threading.Event) -> int:
+        _attempt(environ, fake.specs[0].session_id, "evil.example:443")
+        raise Interrupted(signal.SIGTERM)
+
+    monkeypatch.setattr(podman, "wait_or_end", wait_or_end)
+    ui = FakeUi()
+    with pytest.raises(Interrupted):
+        start(project, environ, fake, ui)
+    (sid,) = records.session_ids(environ)
+    assert ui.restored == 1
+    assert fake.stopped == 1 and records.read(environ, sid).state is State.ENDED
+    assert next(e for e in events(environ, sid) if e["event"] == "sandbox.ended")["how"] == "signal"
+
+
+@pytest.mark.parametrize(
+    ("forbidden", "named"),
+    [(("evil.example", 443), "evil.example:443"), (("", 0), "(bad request)")],
+)
+def test_run_exits_7_and_names_the_host(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    forbidden: tuple[str, int],
+    named: str,
+) -> None:
+    # Covers: FR-NET-009, FR-SES-008 (part)
+    blocked = Blocked(total=1, top=((forbidden[0], 1),), more=0)
+    ended = Ended("k3f9qa", 1, blocked, -1, tmp_path / "l", forbidden=forbidden)
+    monkeypatch.setattr(run_command, "run_session", lambda *a, **k: ended)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    assert main(["run"]) == 7
+    err = capsys.readouterr().err
+    assert "projectfence review k3f9qa" in err
+    assert f"error: the session was ended because of a blocked network attempt: {named}\n" in err
+    assert err.index("next:") < err.index("error:")
 
 
 def test_names_on_the_terminal_are_escaped(

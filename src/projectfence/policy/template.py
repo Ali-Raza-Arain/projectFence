@@ -34,6 +34,8 @@ include: []
 network:
   # Domains the agent may reach besides the Anthropic API, such as "pypi.org".
   allow: []
+  # A blocked attempt is logged, and the session goes on. To end the session instead:
+  # on_block: "end"
 """
 
 EXISTS = f"{FILE_NAME} already exists"

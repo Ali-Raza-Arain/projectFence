@@ -5,9 +5,12 @@
   sandbox), and its folder is removed. If it does not become ready, it raises exit 6 and the
   session goes no further (FR-NET-008, NFR-SEC-003).
 - A gateway that cannot be stopped is a tracker leftover: exit 8, named by its socket path.
+- ``Tripwire`` remembers the first forbidden attempt, for a policy that ends the session on one
+  (``network.on_block``, D70). The gateway's thread sets it; the session waits for it.
 - ``summarize`` turns the gateway's blocked counts into the end-of-session numbers (FR-NET-007).
 """
 
+import threading
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
@@ -18,17 +21,39 @@ from projectfence.system.tracker import TRACKER, Tracker
 TOP_HOSTS = 5
 
 
+class Tripwire:
+    """The first forbidden attempt of a session. ``host`` is raw text: escape it to print."""
+
+    def __init__(self) -> None:
+        self.event = threading.Event()
+        self.first: tuple[str, int] | None = None
+
+    def trip(self, host: str, port: int) -> None:
+        """Called only from the gateway's one thread. ``first`` is set before the event."""
+        if self.first is None:
+            self.first = (host, port)
+        self.event.set()
+
+
 def start(
     environ: Mapping[str, str],
     session: str,
     policy_allow: Iterable[str],
     audit: Audit,
     *,
+    tripwire: Tripwire | None = None,
     tracker: Tracker = TRACKER,
 ) -> Gateway:
     """Start the session's gateway; it listens when this returns. Raises ``ProjectFenceError``:
     exit 5 for an unusable ``XDG_RUNTIME_DIR``, exit 6 when the gateway does not start."""
-    return Gateway.start(environ, session, Allowlist(policy_allow), audit, tracker=tracker)
+    return Gateway.start(
+        environ,
+        session,
+        Allowlist(policy_allow),
+        audit,
+        on_forbidden=tripwire.trip if tripwire is not None else None,
+        tracker=tracker,
+    )
 
 
 @dataclass(frozen=True)

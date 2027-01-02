@@ -205,7 +205,8 @@ The runtime sits behind this interface, so another backend could be added later:
 - **Network:** `--network=none` (§ 6).
 - **Environment:** only what is listed here:
   - `HOME`, `TERM`, `CLAUDE_CONFIG_DIR`, `HTTPS_PROXY` and `HTTP_PROXY`;
-  - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1` (FR-SBX-012);
+  - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1` and
+    `CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1` (FR-SBX-012);
   - `ANTHROPIC_API_KEY`, only with `--api-key-env`.
 - **The image** comes from the policy's `sandbox.image`. The default is a local image that
   `update` builds from `ubuntu:24.04`, with git and Python 3 (D56, FR-SBX-014).
@@ -251,7 +252,12 @@ The runtime sits behind this interface, so another backend could be added later:
     order, so DNS cannot change the answer between the check and the connect;
   - every decision goes to audit (FR-NET-005); repeated blocks of the same host are shown once,
     with a count;
-  - a block does not end the session (FR-NET-006);
+  - a block does not end the session (FR-NET-006), unless the policy sets `network.on_block: "end"`
+    (FR-NET-009). The gateway then reports the first forbidden attempt, and `run` kills the agent's container,
+    not the attached client, so the client takes the terminal out of raw mode;
+  - a Claude Code that is killed or crashes cannot switch off its own terminal modes (mouse reports,
+    its separate screen). After every session that did not end with code 0, `cli` switches them off,
+    puts the saved terminal settings back and drops pending input, before it prints the end lines;
   - **only `CONNECT`** (plain HTTP gets 403). Limits (owner decisions 2026-12-07, T3.2): the
     request head within 10 s (408) and at most 8 KiB (431); DNS 5 s; connect 10 s per address;
     a tunnel closes after 10 minutes with no bytes either way; at most 64 tunnels (503). If the

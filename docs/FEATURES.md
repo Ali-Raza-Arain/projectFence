@@ -49,7 +49,7 @@ feature.
 | F-15 | Dummy replacements for excluded files (for example a `.env` built from `.env.example`) | Partial (T7.1, T7.2; the user docs come with T7.6) | Without it, tests that need `.env` cannot run in the sandbox (D21) | D21 |
 | F-16 | Credential proxy: keys are used without being visible inside the sandbox | Planned | Closes the "agent can read its own login" gap (NFR-SEC-007) | S1 |
 | F-17 | Live status view: changed files and blocked attempts while the session runs | Planned | Makes the boundaries visible as they work | S2 |
-| F-18 | Policy option to end the session on a blocked network attempt | Planned | Stricter mode for unattended sessions | S2 |
+| F-18 | Policy option to end the session on a blocked network attempt | Partial (T7.3; the user docs come with T7.6) | Stricter mode for unattended sessions | S2 |
 
 ## 3. Could (later)
 

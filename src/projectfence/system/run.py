@@ -150,6 +150,14 @@ class Attached:
         """Block until the program ends; its exit code, negative if a signal ended it."""
         return self._proc.wait()
 
+    def ended(self, timeout: float = 0) -> bool:
+        """True if the program has ended, or ends within ``timeout`` seconds."""
+        try:
+            self._proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
     def kill(self, timeout: float = 10) -> None:
         """Kill the program if it still runs, and reap it. Safe to call more than once."""
         if self._proc.poll() is None:

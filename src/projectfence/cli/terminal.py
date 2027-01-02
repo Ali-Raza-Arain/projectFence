@@ -4,12 +4,27 @@ import contextlib
 import sys
 import termios
 from collections.abc import Mapping, Sequence
-from typing import TextIO
+from typing import Any, TextIO
 
 from projectfence.cli.text import one_line
 from projectfence.errors import Category, ProjectFenceError
 
 YES_ANSWERS = frozenset({"y", "yes"})
+
+# What a full-screen program switches on and a killed one leaves on. Each part does nothing when it
+# was not on. The cursor is saved first, because leaving the other screen also restores the cursor:
+# without a saved one, a program that never left the normal screen would send it to the top.
+RESET = (
+    "\x1b[?2026l"  # show what was drawn (synchronized output)
+    "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\x1b[?1015l"  # the mouse
+    "\x1b[?1004l\x1b[?2004l\x1b[?2031l"  # reports of focus, paste and color scheme
+    "\x1b7\x1b[r\x1b8"  # the whole screen scrolls again
+    "\x1b[?1049l"  # back to the normal screen
+    "\x1b[=0u\x1b[>4m"  # plain key codes
+    "\x1b[?1l\x1b>"  # normal cursor keys and keypad
+    "\x1b[0m\x1b[?25h"  # no color, and a visible cursor
+    "\r\x1b[J"  # clear what is left below
+)
 
 
 def use_color(stream: TextIO | None, environ: Mapping[str, str]) -> bool:
@@ -70,6 +85,32 @@ def confirm(
 def _forget_input(stdin: TextIO) -> None:
     with contextlib.suppress(OSError, ValueError, termios.error):  # a test's fake terminal
         termios.tcflush(stdin.fileno(), termios.TCIFLUSH)
+
+
+class SavedTerminal:
+    """The terminal as it was before a full-screen program got it (FR-SBX-009).
+
+    A program that is killed cannot switch its modes off: the shell would then show every mouse
+    movement as text (T7.3)."""
+
+    def __init__(self, stdin: TextIO | None, outputs: Sequence[TextIO | None]) -> None:
+        self._stdin = stdin
+        self._output = next((s for s in outputs if s is not None and is_terminal(s)), None)
+        self._modes: list[Any] | None = None
+        if stdin is not None and is_terminal(stdin):
+            with contextlib.suppress(OSError, ValueError, termios.error):
+                self._modes = termios.tcgetattr(stdin.fileno())
+
+    def restore(self) -> None:
+        """Never raises: the terminal may be gone (SIGHUP)."""
+        if self._output is not None:
+            with contextlib.suppress(OSError, ValueError):
+                self._output.write(RESET)
+                self._output.flush()
+        if self._stdin is not None and self._modes is not None:
+            with contextlib.suppress(OSError, ValueError, termios.error):
+                # Also throws away the mouse reports that have already arrived.
+                termios.tcsetattr(self._stdin.fileno(), termios.TCSAFLUSH, self._modes)
 
 
 def is_terminal(stream: TextIO) -> bool:

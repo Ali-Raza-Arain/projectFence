@@ -94,7 +94,8 @@ Each step that creates something registers it for teardown (architecture § 11).
    git repository (architecture § 4.3).
 7. Start the gateway. If it fails, stop: no sandbox (FR-NET-008).
 8. Start the sandbox with the terminal attached. State `running`.
-9. Wait for Claude Code to exit, or for SIGINT, SIGTERM or SIGHUP sent to ProjectFence.
+9. Wait for Claude Code to exit, for SIGINT, SIGTERM or SIGHUP sent to ProjectFence, or, with
+   `network.on_block: "end"`, for the first forbidden attempt (POLICY_SPEC § 6.1).
 10. Tear down the sandbox and the gateway, then release the lock. Build the change summary,
     record `changed_files`, set the state to `ended`, and print the end summary
     (CLI_SPEC § 3.3).
@@ -180,7 +181,7 @@ code.
 | `net.allow` | `host`, `port`: logged when a tunnel is allowed, before it connects |
 | `net.block` | `host` (or `ip`), `port`, `reason` (`not_allowed`, `ip_literal`, `private_address`, `port`, `bad_name`, `unresolved`, `bad_request`, `too_many`; T3.2). Host text that is not a valid name is escaped and cut to 255 characters. A malformed request has `host` empty and `port` 0 |
 | `net.closed` | `host`, `port`, `bytes_up`, `bytes_down`, `seconds`: when an allowed tunnel ends (T3.2, owner decision 2026-12-07). Never contents |
-| `sandbox.ended` | `how` (`exit`, `signal`, `error`), `code`: Claude Code's exit code, or -1 when it is not known |
+| `sandbox.ended` | `how` (`exit`, `signal`, `error`, and since 0.2.0 `blocked`: a forbidden attempt ended the session, named by the `net.block` before it; owner decision 2027-01-02), `code`: Claude Code's exit code, or -1 when it is not known |
 | `changes.summary` | Counts: `added`, `changed`, `deleted`, `renamed`, `binary`, `host_code`, `refused`, `lines_added`, `lines_deleted`. Written when a session ends, and at every review (owner decisions 2026-12-19, T5.2) |
 | `apply.refused` | `reasons`: a list of `{path, reason}` |
 | `apply.done` | `files` |

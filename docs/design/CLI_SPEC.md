@@ -180,10 +180,13 @@ At start, it prints to stderr (T4.5):
   policy has any; POLICY_SPEC § 5.1), read-only paths and allowed domains (`Anthropic only`, or `Anthropic + <domains>`). "Excluded" counts candidates
   that the exclude list drops; a gitignored file is never a candidate (POLICY_SPEC § 5), so it is
   not counted, and it is not copied either;
+- if the policy sets `network.on_block: "end"`: `a blocked network attempt ends this session
+  (network.on_block)`;
 - every warning (FR-WS-009, FR-WS-010).
 
 Then it attaches the terminal to Claude Code. Claude Code's screen covers these lines while it
-runs; they are in the terminal again after it exits.
+runs; they are in the terminal again after it exits. If Claude Code is killed or crashes (its exit code
+is not 0), `run` itself puts the terminal back in its normal state before it prints anything else.
 
 If the sandbox cannot be started, the error is followed by Podman's last 10 lines, escaped, each
 after `  | ` (exit 6).
@@ -207,6 +210,10 @@ At the end, it prints (FR-SES-008, FR-NET-007):
   ```
   If nothing changed, and there is nothing apply would refuse, only `discard` is named.
 
+If a blocked attempt ended the session (POLICY_SPEC § 6.1, D70), the same lines are followed by
+`error: the session was ended because of a blocked network attempt: <host>:<port>` and a fix, and the exit
+code is 7. Claude Code's exit code is not shown, because ProjectFence ended it.
+
 A disk or permission problem (owner decisions 2026-12-21):
 - before the agent starts: `the session could not be set up: <reason>`, without a path, and exit 5.
   Nothing is kept;
@@ -217,7 +224,7 @@ Exit codes:
 - 0 when Claude Code exits, whatever its own code (which is shown);
 - 3, 4 or 5 before the sandbox starts;
 - 6 if the sandbox or gateway fails;
-- 7 if the project is locked;
+- 7 if the project is locked, or if a blocked network attempt ended the session (`network.on_block`);
 - 128+n on a signal.
 
 ### 3.4 `list [--all]`

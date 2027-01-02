@@ -16,6 +16,7 @@ from projectfence.audit import AuditLog
 from projectfence.errors import Category, ProjectFenceError
 from projectfence.gateway import Allowlist
 from projectfence.gateway.server import Gateway, Limits, Streams, socket_path
+from projectfence.sessions.network import Tripwire
 from projectfence.system.tracker import Tracker
 from support.sockets import stop_listener
 
@@ -234,6 +235,84 @@ def test_a_block_does_not_end_the_session(gw: _Env) -> None:
     assert _ask(gw, b"CONNECT pypi.org:443 HTTP/1.1\r\n\r\n") == (
         b"HTTP/1.1 200 Connection Established"
     )
+
+
+@pytest.fixture
+def forbidden(environ: dict[str, str], upstream: _Upstream) -> Iterator[tuple[_Env, Tripwire]]:
+    wire = Tripwire()
+    with AuditLog.open(SESSION, environ) as log:
+        gateway = Gateway.start(
+            environ,
+            SESSION,
+            Allowlist(["pypi.org", "lan.example.org", "slow.example.org", "gone.example.org"]),
+            log.write,
+            resolver=_resolver,
+            connector=upstream.connect,
+            limits=FAST,
+            on_forbidden=wire.trip,
+            tracker=Tracker(),
+        )
+        yield _Env(gateway, log, environ), wire
+        gateway.stop()
+
+
+@pytest.mark.parametrize(
+    ("request_line", "first"),
+    [
+        (b"CONNECT evil.example:443", ("evil.example", 443)),
+        (b"CONNECT 10.0.0.1:443", ("10.0.0.1", 443)),
+        (b"CONNECT pypi.org:22", ("pypi.org", 22)),
+        (b"CONNECT lan.example.org:443", ("lan.example.org", 443)),
+        (b"CONNECT a_b.example:443", ("a_b.example", 443)),
+        (b"GET http://evil.example/", ("", 0)),
+        (b"CONNECT x.mcp-proxy.anthropic.com:443", ("x.mcp-proxy.anthropic.com", 443)),
+        (
+            b"CONNECT downloads.claude.ai.evil.example:443",
+            ("downloads.claude.ai.evil.example", 443),
+        ),
+        (b"CONNECT downloads.claude.ai:80", ("downloads.claude.ai", 80)),
+    ],
+    ids=["host", "ip", "port", "private", "name", "http", "subdomain", "suffix", "expected-port"],
+)
+def test_every_forbidden_attempt_is_reported(
+    forbidden: tuple[_Env, Tripwire], request_line: bytes, first: tuple[str, int]
+) -> None:
+    # Covers: FR-NET-009, TH-09, TH-10
+    env, wire = forbidden
+    _ask(env, request_line + b" HTTP/1.1\r\n\r\n")
+    assert wire.event.wait(5) and wire.first == first
+    assert [event["event"] for event in env.events()] == ["net.block"]  # logged before
+
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        b"CONNECT mcp-proxy.anthropic.com:443 HTTP/1.1\r\n\r\n",
+        b"CONNECT Downloads.Claude.ai.:443 HTTP/1.1\r\n\r\n",
+        b"CONNECT gone.example.org:443 HTTP/1.1\r\n\r\n",
+        b"CONNECT slow.example.org:443 HTTP/1.1\r\n\r\n",
+        b"CONN",
+    ],
+    ids=["expected", "expected-spelling", "no-dns", "slow-dns", "no-request"],
+)
+def test_expected_hosts_and_technical_failures_are_blocked_but_not_reported(
+    forbidden: tuple[_Env, Tripwire], head: bytes
+) -> None:
+    # Covers: FR-NET-009, FR-NET-005 (part)
+    env, wire = forbidden
+    assert b" 200 " not in _ask(env, head)
+    assert _wait_for(env, "net.block")
+    assert sum(env.gateway.blocked().values()) == 1
+    env.gateway.stop()  # its thread has ended: nothing can come later
+    assert not wire.event.is_set() and wire.first is None
+
+
+def test_the_first_forbidden_attempt_is_kept(forbidden: tuple[_Env, Tripwire]) -> None:
+    # Covers: FR-NET-009
+    env, wire = forbidden
+    for host in (b"one.example", b"two.example"):
+        _ask(env, b"CONNECT " + host + b":443 HTTP/1.1\r\n\r\n")
+    assert wire.first == ("one.example", 443)
 
 
 @pytest.mark.parametrize(

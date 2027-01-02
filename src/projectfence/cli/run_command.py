@@ -2,7 +2,8 @@
 
 Every line goes to stderr; Claude Code owns the terminal in between. Exit 0 when Claude Code
 exits, whatever its own code (shown when not 0). The last lines are the next commands, ready to
-paste (FR-SES-008, owner decision 2026-12-20).
+paste (FR-SES-008, owner decision 2026-12-20). A session that a blocked attempt ended (the policy's
+``network.on_block``, D70) prints the same lines, then an error, and exits with 7.
 """
 
 import argparse
@@ -14,11 +15,12 @@ from typing import TextIO
 
 from projectfence.cli import approval
 from projectfence.cli.check_command import render
-from projectfence.cli.network_output import blocked_count, blocked_hosts
+from projectfence.cli.network_output import NO_HOST, blocked_count, blocked_hosts
 from projectfence.cli.registry import Command
+from projectfence.cli.terminal import SavedTerminal
 from projectfence.cli.text import one_line
 from projectfence.envcheck import Check, Status
-from projectfence.errors import ExitCode
+from projectfence.errors import Category, ExitCode, ProjectFenceError
 from projectfence.policy import Policy
 from projectfence.project import current_folder
 from projectfence.sandbox.podman import StartFailed
@@ -28,6 +30,7 @@ from projectfence.sessions.run import Declined, Ended, run_session
 class TerminalUi:
     def __init__(self, err: TextIO) -> None:
         self._err = err
+        self._terminal = SavedTerminal(sys.stdin, (err, sys.stdout))
 
     def checks_failed(self, rows: Sequence[Check]) -> None:
         self._err.write(render([row for row in rows if row.status is Status.FAIL]))
@@ -38,6 +41,9 @@ class TerminalUi:
     def line(self, text: str) -> None:
         self._err.write(text + "\n")
         self._err.flush()
+
+    def restore_terminal(self) -> None:
+        self._terminal.restore()
 
 
 def _files(count: int) -> str:
@@ -50,7 +56,7 @@ def end_lines(ended: Ended) -> list[str]:
     """The end output (owner decision 2026-12-14)."""
     first = f"session {ended.session_id} ended · {_files(ended.changed_files)}"
     first += f" · {blocked_count(ended.blocked)}"
-    if ended.claude_code != 0:
+    if ended.claude_code != 0 and ended.forbidden is None:
         first += f" · Claude Code exit {ended.claude_code}"
     lines = [first]
     hosts = blocked_hosts(ended.blocked)
@@ -75,6 +81,15 @@ def run_run(args: argparse.Namespace) -> int:
         raise
     for line in end_lines(ended):
         ui.line(line)
+    if ended.forbidden is not None:
+        host, port = ended.forbidden
+        target = f"{one_line(host)}:{port}" if host else NO_HOST
+        raise ProjectFenceError(
+            f"the session was ended because of a blocked network attempt: {target}",
+            "the work is kept; review it. If the attempt was fine, add the domain to"
+            " network.allow, or remove network.on_block",
+            Category.REFUSED,
+        )
     return ExitCode.OK
 
 

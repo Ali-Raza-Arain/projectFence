@@ -87,10 +87,10 @@ document says *what* must happen, not the syntax.
 | FR-SBX-006 | SHOULD | The user can change the memory, CPU and process limits in the policy | K5 |
 | FR-SBX-007 | MUST | Read-only paths are read-only inside the sandbox | K4, US-03 |
 | FR-SBX-008 | MUST NOT | Host environment variables are not passed into the sandbox. The only exceptions are variables the tool sets on purpose, such as the API key when the user chose that login | N2 |
-| FR-SBX-009 | MUST | The terminal is passed through, so the developer works with Claude Code interactively. Keystrokes, including Ctrl+C, go to Claude Code while it runs. The session ends when Claude Code exits | K5 |
+| FR-SBX-009 | MUST | The terminal is passed through, so the developer works with Claude Code interactively. Keystrokes, including Ctrl+C, go to Claude Code while it runs. The session ends when Claude Code exits. However it ends, the terminal is usable afterwards | K5 |
 | FR-SBX-010 | MUST | Claude Code inside the sandbox runs from a copy that `update` pins in ProjectFence's data folder. It changes only when the user runs `update` | N4, D60 |
 | FR-SBX-011 | SHOULD | Each session shows which Claude Code version runs in the sandbox | UX "honest" |
-| FR-SBX-012 | MUST | Every session sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1` (no updater download, no telemetry) | D60, T0.4 |
+| FR-SBX-012 | MUST | Every session sets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1` and `CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1` (no updater download, no telemetry, no request to `github.com` for the plugin marketplace at startup) | D60, D72, T0.4 |
 | FR-SBX-013 | MUST | The runtime is always started with the session folder as its current folder, never the project | D60, TH-25 |
 | FR-SBX-014 | MUST | The sandbox image is the policy's `sandbox.image`. The default is a local image that `update` builds from `ubuntu:24.04`, with git and Python 3. No image is downloaded except during `update` | D56 |
 
@@ -114,9 +114,10 @@ document says *what* must happen, not the syntax.
 | FR-NET-003 | MUST | Connections to the domains in the policy's allowlist are allowed | K8, D12 |
 | FR-NET-004 | MUST | Every other connection is blocked. This includes direct connections to IP addresses, to the host and to the local network, names that resolve to any address that is not public, and every port but 443 (owner decisions 2026-12-07, T3.1) | K8, US-04 |
 | FR-NET-005 | MUST | Each allowed and each blocked attempt is logged with the time, the destination and the decision | K8, K14 |
-| FR-NET-006 | MUST | A blocked attempt does not end the session | Brief § 7 (MVP drops and logs) |
+| FR-NET-006 | MUST | A blocked attempt does not end the session, unless the policy asks for it (FR-NET-009) | Brief § 7 (MVP drops and logs) |
 | FR-NET-007 | SHOULD | When the session ends, the tool says how many attempts were blocked and where the log is | UX "nothing silent" |
 | FR-NET-008 | MUST | If the network control cannot be set up, the session does not start | N2 (fail closed) |
+| FR-NET-009 | MUST | If the policy sets `network.on_block: "end"`, the first attempt to reach something that is not allowed ends the session: the sandbox is removed, the workspace is kept, the host is named and the exit code says it was refused. Technical failures (an allowed name that does not resolve, too many connections, a request that never arrives) and the hosts Claude Code itself tries (`mcp-proxy.anthropic.com`, `downloads.claude.ai`) do not end it; they are still blocked and logged | D70 |
 
 ## 7. Session lifecycle (FR-SES)
 

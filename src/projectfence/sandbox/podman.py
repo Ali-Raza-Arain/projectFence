@@ -20,10 +20,12 @@ Rules kept here:
 - Any failure before the agent starts is a ``ProjectFenceError``: no sandbox (fail closed).
 """
 
+import contextlib
 import json
 import os
 import re
 import stat
+import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -55,6 +57,8 @@ RELAY_LIMITS = ("--memory=256m", "--memory-swap=256m", "--cpus=0.5", "--pids-lim
 READY_LINE = b"relay: ready"
 READY_SECONDS = 10.0
 PODMAN_SECONDS = 60.0
+POLL_SECONDS = 0.1  # how often ``wait_or_end`` looks whether the agent has exited
+KILLED_SECONDS = 10.0  # for the terminal client to end after its container was killed
 WAIT_SECONDS = 30.0  # for Podman to record an exit that already happened
 
 # Paths inside the containers.
@@ -154,6 +158,8 @@ def environment(spec: Spec) -> tuple[list[str], dict[str, str]]:
         "HTTP_PROXY": PROXY_URL,
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "DISABLE_AUTOUPDATER": "1",
+        # Otherwise every start asks for github.com, which network.on_block would end (D72).
+        "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": "1",
     }
     args = [f"--env={key}={value}" for key, value in values.items()]
     secret: dict[str, str] = {}
@@ -430,6 +436,24 @@ def wait(sandbox: Sandbox) -> int:
     if result.ok and text.isdigit():
         return int(text)
     return attached
+
+
+def wait_or_end(sandbox: Sandbox, ending: threading.Event) -> int:
+    """Like ``wait``, but when ``ending`` is set first, kill the agent and return -1 (D70).
+
+    The container is killed, not the attached client: the client then ends by itself and takes the
+    terminal out of raw mode. What Claude Code switched on (the mouse, its screen) stays on, so the
+    caller restores the terminal. Nothing here has to succeed, because ``stop`` follows and
+    removes the container either way."""
+    if sandbox.attached is None:
+        raise ValueError("this sandbox was not started")
+    while not ending.wait(POLL_SECONDS):
+        if sandbox.attached.ended():
+            return wait(sandbox)
+    with contextlib.suppress(ProjectFenceError):
+        if sandbox.podman(["kill", "--signal=KILL", agent_name(sandbox.session_id)]).ok:
+            sandbox.attached.ended(KILLED_SECONDS)
+    return -1
 
 
 def stop(sandbox: Sandbox) -> None:

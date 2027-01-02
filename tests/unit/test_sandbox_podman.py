@@ -4,6 +4,7 @@ order, the environment, the mounts, teardown and leftovers. No container is star
 import csv
 import json
 import os
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -74,6 +75,15 @@ class FakePodman:
 
 class FakeAttached:
     killed = 0
+    exited = True
+    asked: list[float]
+
+    def __init__(self) -> None:
+        self.asked = []
+
+    def ended(self, timeout: float = 0) -> bool:
+        self.asked.append(timeout)
+        return self.exited
 
     def wait(self) -> int:
         return 7
@@ -181,6 +191,7 @@ def test_environment_is_only_the_listed_variables(session: Path) -> None:
             "HTTP_PROXY=http://127.0.0.1:18080",
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
             "DISABLE_AUTOUPDATER=1",
+            "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1",
         ]
     )
     assert secret == {}
@@ -425,6 +436,37 @@ def test_relay_not_ready_fails_closed(
     with pytest.raises(ProjectFenceError, match="relay was not ready"):
         podman.start(make_spec(session), {}, tracker=fake.tracker)
     assert fake.attached == []
+
+
+def test_wait_or_end_returns_the_code_of_an_agent_that_exits(
+    session: Path, fake: FakePodman
+) -> None:
+    # Covers: FR-NET-009 (part), FR-SES-003 (part)
+    sandbox = podman.start(make_spec(session), {}, tracker=fake.tracker)
+    fake.calls.clear()
+    assert podman.wait_or_end(sandbox, threading.Event()) == 137
+    assert fake.subs() == ["wait"]  # nothing was killed
+
+
+@pytest.mark.parametrize("fail", ["", "kill"])
+def test_wait_or_end_kills_the_container_not_the_terminal_client(
+    session: Path, fake: FakePodman, fail: str
+) -> None:
+    # Covers: FR-NET-009, FR-SES-003 (part)
+    sandbox = podman.start(make_spec(session), {}, tracker=fake.tracker)
+    attached = sandbox.attached
+    assert isinstance(attached, FakeAttached)
+    attached.exited = False
+    fake.calls.clear()
+    fake.fail = fail
+    ending = threading.Event()
+    ending.set()
+    assert podman.wait_or_end(sandbox, ending) == -1
+    assert [call.args[1:] for call in fake.calls] == [
+        ("kill", "--signal=KILL", f"projectfence-{SID}")
+    ]
+    assert attached.killed == 0  # so it can give the terminal back
+    assert attached.asked == ([] if fail else [podman.KILLED_SECONDS])
 
 
 def test_stop_removes_agent_then_relay_and_is_safe_twice(session: Path, fake: FakePodman) -> None:
