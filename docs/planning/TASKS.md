@@ -815,7 +815,7 @@ requirement IDs, in the same change as its tests.
   cannot run" to what is true now. Add the attacks of T7.2 and T7.3 to `make escape`.
 - **Acceptance:** the docs tests pass, every command shown was run as written, and `make escape` passes.
 
-### [ ] T7.7 👤 Release 0.2.0
+### [x] T7.7 👤 Release 0.2.0
 - **Depends:** T7.1 – T7.6, and the M7 milestone review · **Covers:** NFR-COMP-001, NFR-COMP-002
 - **Files:** `docs/engineering/RELEASE_CHECKLIST.md`, `CHANGELOG.md`, `pyproject.toml`
 - **Do:** work through the release checklist, including `make escape` on a clean Ubuntu 24.04 x86_64 machine.

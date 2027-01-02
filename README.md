@@ -114,7 +114,8 @@ ProjectFence comes with a suite that attacks its own sandbox: it tries to read y
 files, reach other servers, write to the original project, hide changes from review, and more. Before the 0.2.0
 release it ran on a clean Ubuntu 24.04 VM, and **all 25 threats** in the security model were blocked
 ([the full output](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/releases/0.2.0/escape.txt)). That shows these attacks fail, not that no other can
-work. You can [run it yourself](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md#test-the-boundaries-yourself) with `make escape`.
+work. To check that the tests really test something, we also remove the protections one at a time: in all 30 cases, a
+test failed. More than 1,500 tests run on every push. You can [run it yourself](https://github.com/Ali-Raza-Arain/projectFence/blob/main/docs/USER_GUIDE.md#test-the-boundaries-yourself) with `make escape`.
 
 ## Why not something simpler?
 
