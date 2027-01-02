@@ -165,7 +165,12 @@ def _install_on_the_host(name: str, host: Host, set_attr: Callable[[Any, str, An
     """The controls that are ProjectFence's own, around the sandbox (T6.2)."""
     if name == "excluded":
         real_load = run_mod.load
-        set_attr(run_mod, "load", lambda root: replace(real_load(root), exclude=()))
+
+        def load_open(root: Path) -> Any:  # a replaced path stays out, or the copy stops there
+            policy = real_load(root)
+            return replace(policy, exclude=tuple(path for path, _ in policy.replacements))
+
+        set_attr(run_mod, "load", load_open)
     elif name == "history":
         real_create = run_mod.create_repositories
 
